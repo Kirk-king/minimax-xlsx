@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Header-only detail scaffold. Replace fields, tab color, bounds and print area.
+     Keep gray column defaults. Extend the white frame one cell beyond the body.
+     Add links in row 3 when needed. Records start at C6, inherit default row height,
+     and use the bordered style for every cell, including empty fields. -->
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetPr><tabColor rgb="FF999999"/></sheetPr>
+  <sheetViews>
+    <sheetView tabSelected="1" showGridLines="0" workbookViewId="0">
+      <pane xSplit="4" ySplit="5" topLeftCell="E6" activePane="bottomRight" state="frozen"/>
+      <selection pane="topRight" activeCell="E5" sqref="E5"/>
+      <selection pane="bottomLeft" activeCell="C6" sqref="C6"/>
+      <selection pane="bottomRight" activeCell="E6" sqref="E6"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="14.2"/>
+  <cols>
+    <col min="1" max="1" width="3.5" style="23" customWidth="1"/>
+    <col min="2" max="2" width="2.5" style="23" customWidth="1"/>
+    <col min="3" max="5" width="18" style="23" customWidth="1"/>
+    <col min="6" max="6" width="2.5" style="23" customWidth="1"/>
+    <col min="7" max="16384" width="12" style="23" customWidth="1"/>
+  </cols>
+  <sheetData>
+    <row r="1" ht="12" customHeight="1"/>
+    <row r="2" ht="12" customHeight="1"/>
+    <row r="3" ht="18" customHeight="1"/>
+    <row r="4" ht="12" customHeight="1"><c r="B4" s="24"/><c r="C4" s="24"/><c r="D4" s="24"/><c r="E4" s="24"/><c r="F4" s="24"/></row>
+    <row r="5" ht="19" customHeight="1">
+      <c r="B5" s="24"/>
+      <c r="C5" s="4" t="inlineStr"><is><t>编号</t></is></c>
+      <c r="D5" s="4" t="inlineStr"><is><t>项目</t></is></c>
+      <c r="E5" s="4" t="inlineStr"><is><t>金额（元）</t></is></c>
+      <c r="F5" s="24"/>
+    </row>
+    <row r="6" ht="12" customHeight="1"><c r="B6" s="24"/><c r="C6" s="24"/><c r="D6" s="24"/><c r="E6" s="24"/><c r="F6" s="24"/></row>
+  </sheetData>
+  <autoFilter ref="C5:E5"/>
+  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
+</worksheet>

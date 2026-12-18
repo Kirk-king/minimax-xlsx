@@ -1,0 +1,368 @@
+# Workbook Formatting & Output Standards
+
+This is the single source of truth for output layout, styles, field formats, and
+cell notes. Apply it to newly generated workbooks and to explicitly requested redesigns or formatting unification. For a local data/formula
+edit, preserve unrelated formatting, existing titles, and layout. Hiding gridlines
+is a view-level delivery setting, so it applies to every delivered workbook,
+including local edits.
+
+## 1. Output Contract
+
+| Item | Required behavior |
+|------|-------------------|
+| Font | Use `楷体` across all sheets, including body, headers, and totals. Default to 11 pt unless specified below or overridden by the user. |
+| Titles and headers | Black (`#000000`), bold and horizontally and vertically centered. Report title: 15 pt, centered across selection when spanning several columns. Field header: 11 pt. |
+| Vertical alignment | All effective cells are vertically centered, including headers, text, numbers, formulas, and totals. Apply this to default and appended styles as well. |
+| Table-role colors | Follow the fixed palette below. Explicit user style overrides take priority. |
+| Detail body | White or no fill with four thin `#E6E8E9` edges. Do not alternate row/column colors, add review-highlighting backgrounds, or introduce stripes through table styles or conditional formatting. |
+| Wrapping | No automatic wrapping unless requested. Use suitable column widths and row heights. |
+| Notes | Default to zero notes. Add only necessary header interpretation that cannot be expressed by the fields, units, data, or formulas; write each explanation once per table. Do not add explanatory rows or sheets. |
+| Gridlines | Hidden on every worksheet: `<sheetView showGridLines="0" .../>`, so Excel/WPS 视图 → 网格线 is unchecked. Applies to new, reformatted, and edited deliverables; keep gridlines visible only on an explicit user request. |
+| Merging | Do not create merged cells. Use horizontal cross-column centering for report titles when needed. |
+
+### Worksheet-role palette
+
+Use the same role colors across sheets and workbooks. Assign one role per sheet,
+according to its purpose. Color is a role signal, not an assessment of performance.
+
+| Role (`role` in the spec) | Header and title | Rules and emphasis |
+|---|---|---|
+| `detail` | Field header `#F0EFEC`; no separate title | Header bottom rule `#B8B4AD`; thin `#E6E8E9` on all four edges of every data cell |
+| `model` | White/no fill | Gray `#A6A6A6` rules at headers and where needed for divisions/totals; use for inputs, calculations, scenarios and navigation |
+| `summary` | White/no fill | Muted green `#526E63` rules; pale gray-green `#EEF2EF` for key totals only |
+| `check` | White/no fill | Gray `#A6A6A6` rules; pale red `#FCE8E6` only for actual differences, paired with a status such as `有差异` |
+
+保留各角色的表头分隔线及合计强调线。数据矩形采用统一四边细框，表外不加框。颜色不随页签扩散到数据底色。
+
+### 1.1 工作簿分层、顺序和标签色
+
+按阅读和操作目的选用需要的类型。页签层级 `layer` 与页内格式 `role`、结构 `kind` 分开指定。结果表按用途为主表或分表，核对本身就是交付目标时也可用主表。计算过程是测算，逐笔底数是附表，不能把所有明细型结果都归入附表。
+
+| 顺序和类型 | 主要内容 | 标签色 |
+|---|---|---|
+| 目录 | 工作簿索引、跳转 | 无色，省略 `tabColor` |
+| 主表、分表 | 核心交付结果、可直接阅读的分项或维度结果 | 绿 `#526E63` |
+| 填报、参数 | 业务录入、共同假设及控制项 | 蓝 `#456EA4` |
+| 测算、校验 | 计算过程、辅助勾稽和异常检查 | 灰金 `#938155` |
+| 附表、口径 | 来源明细、跨表共用的指标定义 | 灰 `#999999` |
+
+- 多表按 `类型序号 - 业务主题` 命名。各类型各自从 1 连续编号，序号紧跟类型，短横线两侧各一个半角空格。例 `测算1 - 出库核算`、`测算2 - 仓储核算`、`附表2 - 客户账单`。同类只有一张时省略序号，如 `分表 - 账单与毛利核对`。单表文件可以直接用业务主题。目录固定名 `目录`。保持名称唯一、合法、最多 31 个字符。
+- 先数可见业务表，不含目录和隐藏辅助表。1–5 张通常直接进主表，达到 6 张默认加目录。多组主分表或多部门协同可提前加。目录在首位，至少列层级、可点击的工作表、用途、所属主表、填写内容。主表和所属分表就近排列，随后放录入、测算和来源。默认打开首个主表，协同填报优先打开目录，无主表时打开主要操作页。只选中一个工作表，`activeTab` 与 `tabSelected` 一致。
+- 标签色写在 `sheetPr/tabColor`，例如 `<sheetPr><tabColor rgb="FF526E63"/></sheetPr>`。目录和说明各有用途，口径页只承载共用字典。避免为了凑层级新建空表。
+
+### 1.2 页面、导航和说明
+
+- 默认主体左上角 C5。第 1、2 行及 A、B 列保持无内容。A 列与顶部外围使用中性灰 `#E3E3E3`。B 列、第 4 行、主体最后一列右侧及末行下方留一圈无内容、无边框的白色过渡，四角相接。主体白底，外围包括说明区同一种灰。关闭视图网格线。用列默认样式覆盖到 XFD，在实际主体和白边显式写样式，包括空值。不要为填底色展开整张工作表。打印区域仅含主体。
+- 第 3 行按需放链接，优先 C3、D3，安排返回目录、所属主表、参数或本页说明。没有目标留空。内部跳转用 `<hyperlink ref="C3" location="'目录'!C5"/>` 并写清可读的链接文字。目录条目、说明区的返回入口可在对应位置。转义表名中的单引号和 XML 特殊字符。确保主要链接都在左上冻结交叉区，纵横滚动可见。
+- 同时冻结顶部和左侧关键标识列。单表明细冻结字段行，常用 E6（前四列、前五行）。多个区块字段不一致时只固定导航和总标题，避免滚动后上一区块的字段指向下一区块。依列宽、标识列数和可见空间调节。向右或向下滚动时仍能读到关键内容。
+- 横排独立表之间留白色空列（参考宽度 5.5 字符），纵排独立表间留一个白色空行。字段、边框、筛选、表名各自止于该表边界。多表独立筛选用各自的 Excel Table。保留真实业务分组，去掉冗余空行和灰色分隔带。数据区域内包括空值、末列、折叠及隐藏块都需显式保留四边 `thin`、`#E6E8E9`，检查末行和末列。
+- 每段说明对齐相关区块或指标所在行，放在右侧白边之外的灰底，用正常 11 磅，长说明拆成短句分行，预留足够列宽。较远说明在顶部设跳转，右侧设返回。禁止小字脚注、主体内插说明行或集中注释页。原始逐笔备注仍保留在原字段。临时试算可放右侧，共用或影响主表的假设纳入参数，紧邻单项结果的输入可就地保留。单位进表头，普通批注默认零，必要的口径只解释一次，保留用户原有信息。
+
+### 1.3 行高与字体
+
+| 行用途 | 行高（磅） |
+|---|---|
+| 普通明细、连续数据 | 继承工作表默认值，本机 Excel 楷体 11 磅实测 14.2 |
+| 主标题 | 24 |
+| 分区标题、带筛选按钮的字段行 | 19 |
+| 普通字段行、顶部导航 | 18 |
+| 目录记录 | 17 |
+| 合计、重点输入 | 16 |
+| 单独留白 | 12 |
+
+用 `<sheetFormatPr defaultRowHeight="14.2"/>`。普通数据行省略 `ht` 和 `customHeight`，避免为每行固定高度。指定字体或模板另有默认值时按实际默认行高。数据行禁止连续超短，禁止用压低行高模拟隐藏。先调列宽、简化标题或拆分右侧说明，禁止缩字、自动换行、过低缩放和截断。数值、日期、筛选按钮要完整可读。
+
+### Named tables and parameters
+
+- Prefer an actual Excel Table for regular large, filterable or appendable source
+  details. Give it a workbook-unique business name, e.g. `tbl_仓储明细`. Keep the
+  header at C5, disable banding and verify the table style does not override the
+  worksheet palette. Verify table/filter range, relationship, content type and
+  Excel rendering. Use structured references such as `tbl_仓储明细[订单量]` so
+  downstream totals cover appended records; test append and recalculate.
+- Put key adjustable inputs in a clearly labeled parameter area and create
+  meaningfully named workbook-scoped cells, e.g. `参数_月度固定成本`. Use absolute
+  targets and reference names in formulas. Verify name targets and change an
+  input in a read-only Excel session to confirm the expected recalculation.
+- These rules do not authorize restructuring a workbook during a local edit.
+
+### 1.4 Detail sheets
+
+- Start the single detail table at C5, with records from C6. Only the table belongs inside the body. Keep navigation and contextual explanations outside its white margin. Omit extra title, source and summary rows.
+
+- Put units directly in headers, such as `金额（元）` and `重量（kg）`.
+- Preserve original business remarks in a normal remarks field for filtering.
+  Per-record information also belongs in that field; use individual cell notes
+  only when explicitly requested. Do not move a source remarks column into notes.
+- Put necessary source/period/scope information next to the relevant block on the right. Use dark gray for raw exports and blue only for editable assumptions.
+
+### 1.5 Report/model sheets
+
+Use C5 for a single concise business title when needed. Do not concatenate titles, dates, instructions or decorative text. For a single-cell report title use horizontal center and preserve the 15 pt title font and fill. For a title spanning multiple columns, use
+`horizontal="centerContinuous"` across a single row of adjacent cells, with text
+only in the leftmost cell and the remaining cells empty. Apply the same alignment
+to each cell in the title range. Do not span a title across populated cells or use
+cross-column centering to emulate a vertical merge.
+
+For example, template style 13 centers a title across C5:E5:
+
+```xml
+<row r="5" ht="24" customHeight="1">
+  <c r="C5" s="13" t="inlineStr"><is><t>Quarterly Summary</t></is></c>
+  <c r="D5" s="13"/>
+  <c r="E5" s="13"/>
+</row>
+```
+
+Do not add `<mergeCells>`. For a formatting-unification task, convert existing
+single-row merged titles only after verifying their contents; never discard
+values in a merge range. Existing vertical merges need a content-preserving
+layout decision. A local edit must not restructure existing merges.
+
+## 2. Field Types and Number Formats
+
+Choose formats from the field's business definition, source schema, and units.
+Do not guess from observed magnitude, integer-looking samples, or a column name
+alone. Preserve raw precision: display formatting does not round stored values or
+formula results.
+
+| Spec `type` | Default Excel format | Example | Use |
+|-------------|----------------------|---------|-----|
+| `number` | `#,##0.00` | 12,345.60 | General numbers: amount, cost, unit price, weight, volume; quantity unless an integer convention is explicit |
+| `percent` | `0.00%` | 12.35% | Share, margin, growth rate, interest rate |
+| `integer` | `#,##0` | 12,345 | Counts explicitly defined as whole numbers |
+| `year` / `index` | `0` | 2026 / 1 | Years and ordinal sequence numbers |
+| `date` | `yyyy-mm-dd` | 2026-09-19 | Dates |
+| `datetime` | `yyyy-mm-dd hh:mm:ss` | 2026-09-19 14:30:00 | Date and time |
+| `text` | `@` | 0000123456 | SKU, order ID, customer code, other identifiers; ordinary text fields |
+
+Percentages use ratios as the numeric value: `0.123456` displays as `12.35%`.
+Verify whether the source stores a ratio or percentage points before converting;
+do not mechanically divide every percentage-named field by 100. Dates should be
+valid Excel dates with the matching date system, not arbitrary strings disguised
+by formatting. Store identifiers as text at ingestion to preserve leading zeros
+and precision beyond Excel's numeric limit.
+
+Do not impose a dollar sign, parentheses for negatives, a dash for zero, K/M
+scaling, or a multiple suffix as a default. Use those only when explicitly
+required. Missing values remain distinct from zeros. Template custom format 166
+(`0.0"x"`) is retained for explicitly requested multiples; it is not a default
+for general numbers. Explicit nonstandard formats require direct verification
+in addition to the default spec audit.
+
+### 2.1 Model font roles
+
+| Role | Font RGB |
+|------|----------|
+| Title, header, label | `FF000000` |
+| Raw source value | `FF404040` |
+| User-adjustable assumption/input | `FF0000FF` |
+| Same-sheet formula/calculation | `FF000000` |
+| Direct cross-sheet, structured, or defined-name reference | `FF00B050` |
+
+Title/header black takes precedence over model input colors. Formulas must not
+use blue input styling. Arithmetic and aggregation remain black, including when they use external sheet inputs within the workbook. Append a green style combined with the correct number
+format for a cross-sheet numeric reference. Do not create review notes automatically
+or introduce a yellow fill. Preserve external-link behavior in existing
+files; creating external links or assigning extra colors requires task scope.
+
+## 3. Template Styles and Safe XML Operations
+
+### 3.1 Template index map (37 cellXfs entries, indices 0–36)
+
+| Index | Role | Font | Fill | Number format |
+|-------|------|------|------|---------------|
+| 0 | Default | Black | None | General |
+| 1 | General assumption/input | Blue | None | General |
+| 2 | General formula/text result | Black | None | General |
+| 3 | General cross-sheet reference | Green | None | General |
+| 4 | Header | Bold black, 11 pt, horizontal center | Warm gray `FFF0EFEC` | General |
+| 5 | General numeric assumption | Blue | None | `#,##0.00` (164) |
+| 6 | General numeric value/formula | Black | None | `#,##0.00` (164) |
+| 7 | Percentage assumption | Blue | None | `0.00%` (165) |
+| 8 | Percentage value/formula | Black | None | `0.00%` (165) |
+| 9 | Explicit integer assumption | Blue | None | `#,##0` (167) |
+| 10 | Explicit integer value/formula | Black | None | `#,##0` (167) |
+| 11 | Year assumption | Blue | None | `0` (built-in 1) |
+| 12 | General assumption (retained style slot) | Blue | None | General |
+| 13 | Cross-column report title | Bold black, 15 pt, `centerContinuous` | None | General |
+| 14 | Date | Black | None | `yyyy-mm-dd` (168) |
+| 15 | Date and time | Black | None | `yyyy-mm-dd hh:mm:ss` (169) |
+| 16 | Text/identifier | Black | None | `@` (built-in 49) |
+| 17 | Year/ordinal value | Black | None | `0` (built-in 1) |
+| 18 | Model/check header | Bold black, centered; gray bottom rule | None | General |
+| 19 | Summary header | Bold black, centered; green bottom rule | None | General |
+| 20 | Summary title | Bold black, 15 pt, `centerContinuous`; green bottom rule | None | General |
+| 21 | Summary key total (label) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | General |
+| 22 | Summary key total (amount) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | `#,##0.00` |
+| 23 / 24 | 外围及右侧说明 / 空白过渡 | 深灰 / 黑 | `#E3E3E3` / 白 | General |
+| 25 | 顶部及右侧链接 | 蓝灰下划线 | `#E3E3E3` | General |
+| 26–32 | 原始数据，四边浅框 | 深灰 | 白 | 依次为文本、数值、百分比、整数、日期、日期时间、年或序号 |
+| 33 / 34 | 计算结果，四边浅框 | 黑 | 白 | 数值 / 百分比 |
+| 35 / 36 | 直接引用，四边浅框 | 绿 | 白 | 数值 / 整数 |
+
+Every style above uses `vertical="center"`; no style enables automatic wrapping.
+Use a black centered header style for header years, not blue style 11. Ordinary
+numeric source data use style 27. Clone typed styles for other combinations.
+
+This index map only applies to the bundled template. For an existing workbook,
+read `styles.xml` and build the actual index map; never assume template indices.
+The template declares custom formats 164–169. Determine the next free custom
+format ID from the actual file; do not overwrite an existing ID.
+
+### 3.2 Append styles without affecting unrelated cells
+
+For an existing file, append a new `<xf>` and apply it only to intended cells.
+Do not mutate a shared style entry when its users fall outside the edit scope.
+
+1. Resolve the cell's style through `cellXfs`, including row/column/base-style
+   defaults where applicable.
+2. Reuse the required number format, font, fill, and border if already defined;
+   otherwise append definitions. Built-in format IDs do not need declarations.
+3. Append the new `<xf>` with `applyAlignment="1"` and vertical centering;
+   preserve intended protection/borders/number format and set horizontal
+   centering for headers or `centerContinuous` for report title ranges.
+4. Update collection `count` values and set each target cell's `s` to the new
+   zero-based index. Ensure every referenced index exists.
+5. Preserve the reserved first two fills: `none` and `gray125`.
+
+Example: append a green general-number style, using the actual next `cellXfs`
+index (37 for the unchanged template):
+
+```xml
+<xf numFmtId="164" fontId="3" fillId="5" borderId="5" applyBorder="1" xfId="0"
+    applyFont="1" applyNumberFormat="1" applyAlignment="1">
+  <alignment vertical="center"/>
+</xf>
+```
+
+Use eight-digit ARGB literals consistently (`FF000000` black, `FF0000FF` blue,
+`FF00B050` green, `FFF0EFEC` warm gray). `FF` is the conventional opaque alpha
+prefix; do not describe it as transparent. Audit the effective color when an
+existing file uses theme/indexed colors instead of literal RGB.
+
+## 4. Generation Specification and Notes
+
+Create a UTF-8 JSON spec in the task's temporary `work/` area before generating
+or unifying a workbook. It is an implementation aid, not an extra user-facing
+deliverable. Include every worksheet for a newly created or globally reformatted
+workbook. Use unique worksheet names matching the workbook exactly. The default
+spec has no `notes` property (an empty `notes` object is also allowed).
+
+```json
+{
+  "sheets": [
+    {
+      "name": "主表 - 金额汇总", "layer": "主表", "kind": "report", "role": "summary",
+      "body_range": "C5:E7", "title_ranges": ["C5:E5"], "header_ranges": ["C6:E6"],
+      "data_ranges": ["C7:E7"], "navigation_ranges": ["C3"],
+      "cell_types": {"D7": "number", "E7": "percent"}
+    },
+    {
+      "name": "附表 - 订单明细", "layer": "附表", "kind": "detail",
+      "table_range": "C5:E7", "navigation_ranges": ["C3:D3"], "side_ranges": ["G5:H7"],
+      "columns": {
+        "C": {"type": "text", "header": "订单号"},
+        "D": {"type": "number", "header": "金额（元）"},
+        "E": {"type": "percent", "header": "及时率"}
+      }
+    }
+  ]
+}
+```
+
+- 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。采用默认布局时检查 `summary.layout_sheets` 和工作表总数一致。旧 spec 可按原范围复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
+- `kind: detail` 仅用 `table_range` 定义主体，范围从 C5 表头至末行末列。没有记录时只含表头。`columns` 逐列覆盖，`header` 与实际文字完全一致，`type` 按业务定义。普通明细不用改成 report 来容纳导航或说明。
+- `kind: report` 用 `body_range` 声明完整主体，`title_ranges`、`header_ranges` 声明标题和字段。`data_ranges` 逐块写普通数据矩形，排除标题、表头、分隔、特殊合计。统一字段的报表也可加 `table_range` 和 `columns`，自动覆盖该表数据区。混合模型逐格写 `cell_types`。按业务结构确定数据范围，禁止从已画好的边框反推范围，以免漏检缺线的末列。覆盖每个数值和公式，处理 `number_formats_scope` 中的遗漏。
+- `role` 按页内样式设置。单表逐行测算和底层附表可同用 `kind: detail` 和 `role: detail`，各自保留测算和附表标签色。报表默认 `model`，按需设 `check` 或 `summary`，后者用 `key_total_ranges` 声明重点合计。
+- `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧白边外实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
+
+- `notes`: optional mapping from cell address to the exact necessary note text.
+  Omit it or use `{}` by default. Include only notes that pass the necessity rule
+  in section 1. Do not repeat a shared explanation down a column. Keep business
+  remarks, source data, and formulas in their normal cells.
+- Do not invent unsupported spec options such as a per-column `format` override.
+  Explicit user exceptions need a separately documented and verified check.
+
+### 4.1 Write notes only when needed
+
+For an ambiguous metric that cannot be fully explained in its header/data/formula,
+one optional header note could be `"notes": {"E5": "客户确认改约的订单，按改约后的约定时间判断是否及时。"}`.
+This is an example of an exception, not a default note to copy into every file.
+
+When the spec has no notes or all note mappings are empty, skip the notes helper
+and do not create empty comments/VML parts. Only when notes have been selected,
+run the helper after writing worksheet cells:
+
+```bash
+python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
+```
+
+The helper writes legacy comments/notes and their package relationships. Repeating
+the same text is a no-op. A different note already on the same cell is not silently
+overwritten: inspect and retain the existing information; use `--replace` only
+when the intended complete replacement text has been determined within the task.
+Do not automatically delete existing notes or convert/discard threaded comments
+as an incidental formatting change. Preserve them unless their modification is
+within the user's request.
+
+In Microsoft 365 the traditional single-cell annotation is called a Note;
+threaded Comments are a separate feature.
+
+The earlier workflow checked whether notes were written correctly without checking
+whether they were necessary. Prevent recurrence by starting with zero notes and
+reviewing repeated explanations or notes covering an entire data column. These
+checks raise `REVIEW` only; they do not delete notes or impose a note-count quota.
+
+## 5. Pack and Verify
+
+```bash
+python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/output.xlsx
+python3 SKILL_DIR/scripts/ooxml_check.py /tmp/output.xlsx
+python3 SKILL_DIR/scripts/style_audit.py /tmp/output.xlsx --spec /tmp/work/output-spec.json --json
+python3 SKILL_DIR/scripts/formula_check.py /tmp/output.xlsx
+```
+
+Use `ooxml_check.py --strict-fonts` for a new file enforcing the default font.
+`ooxml_check.py` also enforces the gridline rule (every worksheet sets
+`showGridLines="0"`); `xlsx_hide_gridlines.py` fixes an unpacked workbook, and
+`--allow-gridlines` disables the rule only when the user explicitly wants
+visible gridlines. Do not bypass a failed `xlsx_pack.py` by manually creating a
+ZIP; fix the reported package error and rerun it. Read style audit errors, warnings, and coverage, not
+just the exit status. `--spec` warnings return exit 2 / `REVIEW`, requiring the
+listed checks. Conditional formatting or named table styles may require actual
+Excel inspection to establish effective fills. Without a spec, a style scan
+cannot establish intended field types, table boundaries, headers, or required notes.
+
+Pre-delivery checks:
+
+- [ ] Every intended worksheet is represented in the spec; every detail column
+  has a declared type and the table range covers the complete output; report
+  numeric values/formulas are covered by `columns` or per-cell `cell_types`.
+- [ ] Titles/headers are black and horizontally centered; all effective cells
+  are vertically centered; no unintended automatic wrapping is present.
+- [ ] General numbers, percentages, explicit integers, dates, timestamps, years,
+  ordinals, and identifiers use the respective formats and underlying types.
+- [ ] Detail records use white or no fill with no alternating banding or conditional
+  background coloring. Header fills are pale and low saturation.
+- [ ] No new merged ranges exist; report titles use cross-column centering with
+  only the leftmost cell populated.
+- [ ] Every worksheet hides gridlines (`showGridLines="0"`); `ooxml_check.py`
+  reports no `gridlines_visible` errors.
+- [ ] 复核可见业务表数、目录五项、命名编号、页签色、默认打开页和单选。逐个核对链接目标和返回路径。横向、纵向滚动后导航、标识列和字段仍匹配。
+- [ ] 检查实际内容的字号及 `shrinkToFit`，包括合计、长文本和隐藏列。
+- [ ] 复核 C5、白色过渡四角、统一灰底、主体打印范围。独立表之间留白，右侧说明与行对应。核对每区块四边框、末列、空值、隐藏块及筛选范围。
+- [ ] 核对普通数据行继承默认高度，无连续过矮数据行。实际打开检查字号、按钮、长字段和数字显示。静态审计仅覆盖声明区域，不能代替这些检查。
+
+- [ ] No notes were added by default. Any selected notes are necessary, match the
+  spec's text/position, and do not repeat the same explanation across the table.
+  Review duplicate explanations or notes covering an entire data column; do not
+  automatically delete existing notes. Empty note specs create no comments/VML parts.
+- [ ] Structure and formula checks are completed within their actual coverage;
+  formulas requiring evaluated results are recalculated with an available engine.
+- [ ] Inspect a representative actual Excel open/render when available to verify
+  title centering, percentage display, body backgrounds, and any selected notes.
+
+Static checks do not prove business correctness or guarantee every Excel renderer
+behaves identically. State any unverified items without treating them as passed.

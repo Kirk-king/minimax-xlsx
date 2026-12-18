@@ -1,0 +1,209 @@
+---
+name: minimax-xlsx
+description: 用于实际 Excel 或电子表格文件的读取、分析、生成、编辑、修复和验收，包括 XLSX、XLSM、CSV 和 TSV。仅讨论公式或在对话中展示 Markdown 表格时无需加载。
+license: MIT
+metadata:
+  version: "1.1"
+  category: productivity
+  sources:
+    - ECMA-376 Office Open XML File Formats
+    - Microsoft Open XML SDK documentation
+---
+
+# MiniMax XLSX Skill
+
+Match the requested operation. Read-only questions need no output file. For CSV/TSV use text parsing and verify encoding, delimiters, headers and row counts as applicable. ZIP preflight, XML packing and workbook audits apply to OOXML files.
+
+## Default Output Contract
+
+新建工作簿、明确重构或统一格式时，先读 `references/format.md` 第 1、4 节，按实际用途规划分层和工作表范围。用户明确要求和指定模板优先。局部修改保留原有布局、手改、批注、数据和未涉及的样式，禁止自动迁移整本或重命名。
+
+- 目录无色，主表/分表绿，填报/参数蓝，测算/校验灰金，附表/口径灰。同类多张用阿拉伯数字，如 `分表1 - 账单与毛利核对`，单张省略序号。可见业务表达到 6 张默认加目录。
+- 主体从 C5 开始，明细 C5 表头、C6 起记录。外围统一灰，主体四周一圈白边。第 3 行放冻结导航，保留左侧标识列。说明在相应区块右侧，保留逐笔备注字段。默认零批注。
+- 数据格四边极浅细框，独立表各自收口，白色空列或单行隔开。楷体 11 磅，明细行继承工作表默认行高（本机 14.2 磅），禁止连续超短数据行。主标题 15 磅、字段 11 磅，均黑色加粗居中，跨列用 `centerContinuous`。全表垂直居中，无合并、自动换行或缩字。
+- 每张表在临时 spec 写 `layer`，明细列逐列列出，报表写 `body_range` 和 `data_ranges`，导航和右侧辅助范围按需声明。验收时检查 `layout_sheets` 覆盖与实表一致，逐项复核 `format.md` 第 5 节。
+
+- General numbers: `#,##0.00`; percentages: `0.00%`; explicit integers: `#,##0`;
+  years/ordinals: `0`; dates: `yyyy-mm-dd`; timestamps: `yyyy-mm-dd hh:mm:ss`;
+  identifiers: text. Determine types from business definitions, not sampled values.
+- Prefer named Excel Tables for regular, growing or filterable detail. Disable banding, use structured references downstream and name key model inputs.
+
+- **Gridlines off**: every worksheet's `<sheetView>` sets `showGridLines="0"`, i.e.
+  the Excel/WPS 视图 → 网格线 checkbox is cleared. Apply this to every delivered
+  workbook (new, globally reformatted, and edited); keep gridlines visible only
+  when the user explicitly asks for them.
+
+For a local edit to an existing workbook, preserve unrelated formatting/layout.
+Hiding gridlines remains in force for edited workbooks; it is a view-level
+delivery setting, not a layout change. Create a temporary generation spec for
+every new or globally reformatted workbook
+(every sheet, and every detail column's type/header); use it for the delivery style
+audit. Omit `notes` or use `{}` by default. Skip the notes helper when no notes are
+needed; do not create empty comments/VML parts. See `references/format.md`.
+
+## Task Routing
+
+| Task | Method | Guide |
+|------|--------|-------|
+| **READ** — analyze existing data | `xlsx_reader.py` + pandas | `references/read-analyze.md` |
+| **CREATE** — new xlsx from scratch | XML template | `references/create.md` + `references/format.md` |
+| **EDIT** — modify existing xlsx | XML unpack→edit→pack | `references/edit.md` (+ `format.md` if styling needed) |
+| **FIX** — repair broken formulas in existing xlsx | XML unpack→fix `<f>` nodes→pack | `references/fix.md` |
+| **VALIDATE** — check formulas | `formula_check.py` | `references/validate.md` |
+
+## READ — Analyze data (read `references/read-analyze.md` first)
+
+For XLSX/XLSM start with the lightweight OOXML preflight. Stop after the requested metadata is available for metadata-only tasks:
+
+```bash
+python3 SKILL_DIR/scripts/xlsx_reader.py input.xlsx --metadata --json
+```
+
+This reads ZIP/package metadata and sheet names without materializing cell data. The reader flags a workbook as high risk when the compressed file is at least 50 MiB, OOXML expands to at least 200 MiB, any worksheet XML is at least 20 MiB, or the package contains embedded objects, external links, pivots, or connections.
+
+For a high-risk workbook, read only the relevant sheet/range/columns. The default all-sheet pandas load is blocked; `--allow-full-load` is an explicit escape hatch and may be used only inside a monitored subprocess with a timeout and process-tree cleanup. Never use a whole-workbook Markdown conversion as the first inspection step. Convert only the targeted extract after it has been bounded.
+
+For a normal workbook, continue with `xlsx_reader.py` for structure discovery, then pandas for custom analysis. Never modify the source file.
+
+**Formatting rule**: Use the field-type mapping above. Two decimals with thousands
+separators is the default for general numeric values, including quantities without
+an explicit integer convention; it does not override percentages, dates, years,
+ordinals, or identifiers. Preserve underlying precision and percentage units.
+
+**Aggregation rule**: Aggregate source fields directly when they match the requested definition. For derived metrics, verify units, grain, filters and the formula before computing. Check source totals and missing values. Use bounded or streaming reads for large inputs.
+
+## CREATE — XML template (read `references/create.md` + `references/format.md`)
+
+Copy `templates/minimal_xlsx/` → edit XML directly → pack with `xlsx_pack.py`. Every derived value MUST be an Excel formula (`<f>SUM(B2:B9)</f>`), never a hardcoded number. Apply font colors per `format.md`.
+
+**Default font rule**: For newly created workbooks, the default font family MUST be `楷体` unless the user explicitly requests another font or the task is editing an existing workbook that already uses a different font system.
+
+**Structural validation rule**: After creating or editing any xlsx, run `ooxml_check.py` before delivery. `formula_check.py` only validates formulas; it does not catch schema-order/package errors that can make Excel show a repair prompt. `ooxml_check.py` also rejects any worksheet whose `<sheetView>` does not set `showGridLines="0"`.
+
+**Gridline rule (new sheets)**: The bundled template already ships with `showGridLines="0"`. Every sheet you add by copying worksheet XML must keep it; run `xlsx_hide_gridlines.py <unpacked_dir>` after building the sheet set, then pack.
+
+**Encoding rule for Chinese text**: Do not embed Chinese literals in Python code that is piped through PowerShell/stdin. Pass paths as command-line arguments and construct required Chinese labels with UTF-8 source files or Unicode escapes/code points. Before delivery, confirm `ooxml_check.py` reports no mojibake font/text errors.
+
+## EDIT — XML direct-edit (read `references/edit.md` first, plus `references/format.md` for restructuring or unified styling)
+
+**CRITICAL — EDIT INTEGRITY RULES:**
+1. **NEVER create a new `Workbook()`** for edit tasks. Always load the original file.
+2. Preserve all sheets, data, formulas, styles and objects outside the authorized change. Add, rename, reorder or remove sheets only as requested. Update affected relationships, content types and references when required.
+3. Restrict changes to the requested scope, the required package updates and the workbook view rules below. Honor explicit requests to keep gridlines.
+4. Verify the expected sheet list and order against the original plus authorized changes. Recheck edited data and unaffected samples using targeted reads for large workbooks. If verification fails, check the path, package, read method and edited cells before correcting the cause and rechecking.
+
+Never use openpyxl round-trip on existing files (corrupts VBA, pivots, sparklines). Instead: unpack → use helper scripts → repack.
+
+**No manual ZIP fallback**: Do not bypass `xlsx_pack.py` by manually zipping the unpacked directory. If packing fails, fix the validator or the OOXML error and rerun `xlsx_pack.py`. Manual ZIP output can pass formula checks while still triggering Excel repair prompts.
+
+**Existing-font rule**: Existing workbooks may use fonts other than `楷体`; `ooxml_check.py` treats those as warnings by default. Do not change an existing workbook's font family just to satisfy validation unless the user asked for formatting changes.
+
+**Gridline rule (existing workbooks)**: Before packing, run `xlsx_hide_gridlines.py /tmp/xlsx_work/` so every worksheet's `<sheetView>` gets `showGridLines="0"` while its other view attributes (tab selection, zoom, freeze panes) are preserved. This is a view-only delivery setting, not a data/style change. `xlsx_pack.py` refuses to pack a workbook that still leaves gridlines visible unless you pass `--allow-gridlines`; the packing examples below omit this helper line for brevity.
+
+**Excel-open validation rule**: For edited existing `.xlsx` files on Windows when Excel COM is available, perform a final real open check with Excel before delivery. At minimum, open the output workbook read-only, read representative edited cells, and close it. If Excel repairs or fails to open the workbook, treat the task as incomplete and fix the OOXML package.
+
+**"Fill cells" / "Add formulas to existing cells" = EDIT task.** If the input file already exists and you are told to fill, update, or add formulas to specific cells, you MUST use the XML edit path. Never create a new `Workbook()`. Example — fill B3 with a cross-sheet SUM formula:
+```bash
+python3 SKILL_DIR/scripts/xlsx_unpack.py input.xlsx /tmp/xlsx_work/
+# Find the target sheet's XML via xl/workbook.xml → xl/_rels/workbook.xml.rels
+# Then use the Edit tool to add <f> inside the target <c> element:
+#   <c r="B3"><f>SUM('Sales Data'!D2:D13)</f><v></v></c>
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
+```
+
+**Add a column** (formulas, numfmt, styles auto-copied from adjacent column):
+```bash
+python3 SKILL_DIR/scripts/xlsx_unpack.py input.xlsx /tmp/xlsx_work/
+python3 SKILL_DIR/scripts/xlsx_add_column.py /tmp/xlsx_work/ --col G \
+    --sheet "Sheet1" --header "% of Total" \
+    --formula '=F{row}/$F$10' --formula-rows 2:9 \
+    --total-row 10 --total-formula '=SUM(G2:G9)' --numfmt '0.00%' \
+    --border-row 10 --border-style medium
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
+```
+The `--border-row` flag applies a top border to ALL cells in that row (not just the new column). Use it when the task requires accounting-style borders on total rows.
+
+**Insert a row** (shifts existing rows, updates SUM formulas, fixes circular refs):
+```bash
+python3 SKILL_DIR/scripts/xlsx_unpack.py input.xlsx /tmp/xlsx_work/
+# IMPORTANT: Find the correct --at row by searching for the label text
+# in the worksheet XML, NOT by using the row number from the prompt.
+# The prompt may say "row 5 (Office Rent)" but Office Rent might actually
+# be at row 4. Always locate the row by its text label first.
+python3 SKILL_DIR/scripts/xlsx_insert_row.py /tmp/xlsx_work/ --at 5 \
+    --sheet "Budget FY2025" --text A=Utilities \
+    --values B=3000 C=3000 D=3500 E=3500 \
+    --formula 'F=SUM(B{row}:E{row})' --copy-style-from 4
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
+```
+**Row lookup rule**: When the task says "after row N (Label)", always find the row by searching for "Label" in the worksheet XML (`grep -n "Label" /tmp/xlsx_work/xl/worksheets/sheet*.xml` or check sharedStrings.xml). Use the actual row number + 1 for `--at`. Do NOT call `xlsx_shift_rows.py` separately — `xlsx_insert_row.py` calls it internally.
+
+**Apply row-wide borders** (e.g. accounting line on a TOTAL row):
+After running helper scripts, apply borders to ALL cells in the target row, not just newly added cells. In `xl/styles.xml`, append a new `<border>` with the desired style, then append a new `<xf>` in `<cellXfs>` that clones each cell's existing `<xf>` but sets the new `borderId`. Apply the new style index to every `<c>` in the row via the `s` attribute:
+```xml
+<!-- In xl/styles.xml, append to <borders>: -->
+<border>
+  <left/><right/><top style="medium"/><bottom/><diagonal/>
+</border>
+<!-- Then append to <cellXfs> an xf clone with the new borderId for each existing style -->
+```
+**Key rule**: When a task says "add a border to row N", iterate from the actual first through last column of the target block, excluding margins and adjacent blocks, not just newly added cells.
+
+**Manual XML edit** (for anything the helper scripts don't cover):
+```bash
+python3 SKILL_DIR/scripts/xlsx_unpack.py input.xlsx /tmp/xlsx_work/
+# ... edit XML with the Edit tool ...
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
+```
+
+## FIX — Repair broken formulas (read `references/fix.md` first)
+
+This is an EDIT task. Unpack → fix broken `<f>` nodes → pack. Preserve all original sheets and data.
+
+## VALIDATE — Check formulas (read `references/validate.md` first)
+
+Run `formula_check.py` for static validation. Use `libreoffice_recalc.py` for dynamic recalculation when available.
+
+## Financial Color Standard
+
+| Cell Role | Font Color | Hex Code |
+|-----------|-----------|----------|
+| User-adjustable model input / assumption | Blue | `0000FF` |
+| Raw source value | Dark gray | `404040` |
+| Formula / computed result | Black | `000000` |
+| Direct cross-sheet/structured/defined-name reference | Green | `00B050` |
+
+Headers/titles are black. Aggregation and arithmetic remain black even when their inputs come from another sheet. Do not treat raw values as adjustable assumptions.
+
+## Key Rules
+
+1. **Formula-First**: Every calculated cell MUST use an Excel formula, not a hardcoded number
+2. **CREATE → XML template**: Copy minimal template, edit XML directly, pack with `xlsx_pack.py`
+3. **EDIT → XML**: Never openpyxl round-trip. Use unpack/edit/pack scripts
+4. **Always produce the output file** — this is the #1 priority
+5. **Validate before delivery**: Run `ooxml_check.py`, `formula_check.py`, and, for new/unified outputs, `style_audit.py --spec ... --json`. A zero exit only confirms the checks actually performed; it does not prove business/formula correctness. Review coverage and warnings. For new workbooks, use `ooxml_check.py --strict-fonts` when enforcing the default `楷体` font rule.
+6. **Default font for new files**: Use `楷体` as the workbook default font unless the user explicitly specifies otherwise
+7. **No automatic cell wrapping by default**: Do NOT set `wrap_text=True` / `wrapText="1"` for generated spreadsheets unless the user explicitly asks for in-cell wrapping. Prefer suitable column widths and row heights instead. Before delivery, inspect generated files and confirm ordinary non-empty cells do not have automatic wrapping enabled.
+8. **Alignment and layout**: Headers use horizontal center, report titles use cross-column center, and all effective cells use vertical center. New/unified outputs use no merged ranges. Keep detail records together inside the body. Default to zero notes; add only necessary header interpretation, keep units in headers and business remarks in fields. Local edits preserve unrelated existing layout and notes.
+9. **Single selected sheet**: After adding or reordering sheets, set the intended sheet's `tabSelected="1"`, clear `tabSelected` from all other worksheets for that workbook view, and set `workbookView activeTab` to its zero-based position. Grouped selections can make edits apply to multiple sheets. `ooxml_check.py` rejects multiple selections and active-tab mismatches.
+10. **Gridlines off**: Every delivered workbook hides gridlines on all worksheets (`<sheetView showGridLines="0">`; Excel/WPS 视图 → 网格线 unchecked). Run `xlsx_hide_gridlines.py` before packing; `ooxml_check.py` and `xlsx_pack.py` reject workbooks that leave gridlines visible. Keep gridlines only on an explicit user request (`--allow-gridlines`).
+
+## Utility Scripts
+
+```bash
+python3 SKILL_DIR/scripts/xlsx_reader.py input.xlsx --metadata --json # lightweight preflight
+python3 SKILL_DIR/scripts/xlsx_reader.py input.xlsx                 # structure discovery
+python3 SKILL_DIR/scripts/xlsx_reader.py input.xlsx --sheet Sales   # targeted read
+python3 SKILL_DIR/scripts/ooxml_check.py file.xlsx                  # structural OOXML validation
+python3 SKILL_DIR/scripts/ooxml_check.py file.xlsx --allow-gridlines # skip the gridline rule (explicit user request only)
+python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/work/         # set showGridLines="0" on every worksheet
+python3 SKILL_DIR/scripts/formula_check.py file.xlsx --json         # formula validation
+python3 SKILL_DIR/scripts/formula_check.py file.xlsx --report      # standardized report
+python3 SKILL_DIR/scripts/style_audit.py file.xlsx --spec spec.json --json # output contract audit
+python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/work/ --spec spec.json # only when notes are needed
+python3 SKILL_DIR/scripts/xlsx_unpack.py in.xlsx /tmp/work/         # unpack for XML editing
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/work/ out.xlsx          # repack after editing
+python3 SKILL_DIR/scripts/xlsx_shift_rows.py /tmp/work/ insert 5 1  # shift rows for insertion
+python3 SKILL_DIR/scripts/xlsx_add_column.py /tmp/work/ --col G ... # add column with formulas
+python3 SKILL_DIR/scripts/xlsx_insert_row.py /tmp/work/ --at 6 ...  # insert row with data
+```

@@ -1,0 +1,828 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Read-only OOXML style audit for XLSX/XLSM or an unpacked package.
+
+--spec JSON checks typed formats, black centered headers, vertical centering,
+typed detail rows, optional layer-based layout checks, traditional notes, and center-across-selection titles. Every
+worksheet must be listed. No field types are inferred from values/style slots.
+Without --spec, structural/font-role checks remain available. Exit codes:
+0 passed; 1 violation/load/spec error; 2 --spec requires review. Conditional
+formatting and unresolved table styling require rendered appearance review.
+Notes are optional. Repeated explanations or notes on every populated record
+in a detail column request review; the audit never adds or removes notes.
+"""
+import argparse
+import colorsys
+import json
+import math
+from pathlib import Path
+import posixpath
+import re
+import sys
+from urllib.parse import unquote, urlsplit
+import xml.etree.ElementTree as ET
+import zipfile
+
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+NSP = "{" + NS + "}"
+OREL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+R = "{" + OREL + "}"
+DRAWING = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+BUILTIN_FORMATS = {0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00",
+                   9: "0%", 10: "0.00%", 14: "mm-dd-yy", 22: "m/d/yy h:mm", 49: "@"}
+TYPE_FORMATS = {"number": "#,##0.00", "percent": "0.00%", "integer": "#,##0",
+                "year": "0", "index": "0", "date": "yyyy-mm-dd",
+                "datetime": "yyyy-mm-dd hh:mm:ss", "text": "@"}
+
+
+def _truth(value):
+    return str(value).lower() in ("1", "true")
+
+
+def _cell_position(ref):
+    match = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]*)", ref or "")
+    if not match:
+        raise ValueError(f"Invalid cell reference: {ref!r}")
+    col = 0
+    for letter in match[1]:
+        col = col * 26 + ord(letter) - 64
+    row = int(match[2])
+    if col > 16384 or row > 1048576:
+        raise ValueError(f"Cell reference exceeds Excel limits: {ref}")
+    return col, row
+
+
+def _col_name(number):
+    name = ""
+    while number:
+        number, digit = divmod(number - 1, 26)
+        name = chr(65 + digit) + name
+    return name
+
+
+def _range(value):
+    if not isinstance(value, str):
+        raise ValueError("Ranges must be A1-style strings")
+    ends = value.split(":")
+    if len(ends) not in (1, 2):
+        raise ValueError(f"Invalid range: {value}")
+    first, last = _cell_position(ends[0]), _cell_position(ends[-1])
+    if first[0] > last[0] or first[1] > last[1]:
+        raise ValueError(f"Reversed range: {value}")
+    return first[0], first[1], last[0], last[1]
+
+
+def _within(ref, bounds):
+    col, row = _cell_position(ref)
+    return bounds[0] <= col <= bounds[2] and bounds[1] <= row <= bounds[3]
+
+
+def _refs(bounds):
+    for row in range(bounds[1], bounds[3] + 1):
+        for col in range(bounds[0], bounds[2] + 1):
+            yield f"{_col_name(col)}{row}"
+
+
+class Package:
+    """Read named parts only; never extract or instantiate a workbook importer."""
+    def __init__(self, target):
+        self.path = Path(target)
+        self.archive = None if self.path.is_dir() else zipfile.ZipFile(self.path)
+        if self.archive:
+            names = self.archive.namelist()
+            if len(names) != len(set(names)):
+                self.archive.close()
+                raise ValueError("Duplicate ZIP part names")
+        self.root = self.path.resolve() if not self.archive else None
+
+    def close(self):
+        if self.archive:
+            self.archive.close()
+
+    def read(self, part):
+        if self.archive:
+            return self.archive.read(part)
+        path = (self.root / part).resolve()
+        if not path.is_relative_to(self.root):
+            raise ValueError(f"Part escapes package directory: {part}")
+        return path.read_bytes()
+
+    def exists(self, part):
+        return part in self.archive.namelist() if self.archive else (self.root / part).is_file()
+
+    def xml(self, part):
+        return ET.fromstring(self.read(part))
+
+    def relationships(self, part):
+        relpart = posixpath.join(posixpath.dirname(part), "_rels", posixpath.basename(part) + ".rels") if part else "_rels/.rels"
+        if not self.exists(relpart):
+            return {}
+        result = {}
+        for rel in self.xml(relpart):
+            rid = rel.get("Id")
+            if not rid or rid in result:
+                raise ValueError(f"Missing/duplicate relationship ID in {relpart}")
+            result[rid] = dict(rel.attrib)
+        return result
+
+    def resolve(self, source, relationship):
+        if relationship.get("TargetMode", "").lower() == "external":
+            raise ValueError(f"Required part is external: {source}")
+        target = unquote(relationship.get("Target", ""))
+        parsed = urlsplit(target)
+        if not target or "\\" in target or parsed.scheme or parsed.netloc or parsed.query or parsed.fragment:
+            raise ValueError(f"Invalid relationship target: {target!r}")
+        dest = posixpath.normpath(target.lstrip("/") if target.startswith("/") else posixpath.join(posixpath.dirname(source), target))
+        if dest in (".", "..") or dest.startswith("../") or not self.exists(dest):
+            raise ValueError(f"Missing or escaping relationship target: {source} -> {target}")
+        return dest
+
+    def workbook(self):
+        office = [r for r in self.relationships("").values() if r.get("Type", "").endswith("/officeDocument")]
+        if len(office) > 1:
+            raise ValueError("Multiple officeDocument relationships")
+        part = self.resolve("", office[0]) if office else "xl/workbook.xml"
+        rels, sheets = self.relationships(part), []
+        for sheet in self.xml(part).findall(f"{NSP}sheets/{NSP}sheet"):
+            rel = rels.get(sheet.get(R + "id"))
+            if not rel or not rel.get("Type", "").endswith("/worksheet"):
+                raise ValueError(f"Missing/unsupported worksheet relationship for {sheet.get('name')!r}")
+            sheets.append((sheet.get("name"), self.resolve(part, rel)))
+        if not sheets or len({s[0] for s in sheets}) != len(sheets):
+            raise ValueError("Workbook must contain uniquely named worksheets")
+        return part, rels, sheets
+
+
+def _part_by_type(package, workbook, rels, suffix, fallback=None):
+    matches = [r for r in rels.values() if r.get("Type", "").endswith("/" + suffix)]
+    if len(matches) > 1:
+        raise ValueError(f"Multiple {suffix} relationships")
+    if matches:
+        return package.resolve(workbook, matches[0])
+    return fallback if fallback and package.exists(fallback) else None
+
+
+class Styles:
+    def __init__(self, root, theme=None):
+        self.root = root
+        self.fonts = list(root.find(NSP + "fonts")) if root.find(NSP + "fonts") is not None else []
+        self.fills = list(root.find(NSP + "fills")) if root.find(NSP + "fills") is not None else []
+        self.borders = root.findall(f"{NSP}borders/{NSP}border")
+        self.xfs = list(root.find(NSP + "cellXfs")) if root.find(NSP + "cellXfs") is not None else []
+        self.bases = list(root.find(NSP + "cellStyleXfs")) if root.find(NSP + "cellStyleXfs") is not None else []
+        self.formats = dict(BUILTIN_FORMATS)
+        for fmt in root.findall(f"{NSP}numFmts/{NSP}numFmt"):
+            self.formats[int(fmt.get("numFmtId"))] = fmt.get("formatCode", "")
+        self.theme = {0: "FFFFFF", 1: "000000"}
+        if theme is not None:
+            scheme = theme.find(f"{DRAWING}themeElements/{DRAWING}clrScheme")
+            names = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"]
+            if scheme is not None:
+                self.theme = {}
+                for idx, name in enumerate(names):
+                    item = scheme.find(DRAWING + name)
+                    if item is not None and len(item):
+                        self.theme[idx] = item[0].get("lastClr") or item[0].get("val")
+        self.indexed = {0: "000000", 1: "FFFFFF", 8: "000000", 9: "FFFFFF", 64: "000000", 65: "FFFFFF"}
+        indexed = root.find(f"{NSP}colors/{NSP}indexedColors")
+        if indexed is not None:
+            self.indexed = {i: c.get("rgb", "")[-6:] for i, c in enumerate(indexed)}
+
+    def color(self, elem, default=None):
+        if elem is None:
+            return default
+        rgb = elem.get("rgb")
+        if not rgb and elem.get("theme") is not None:
+            rgb = self.theme.get(int(elem.get("theme")))
+        if not rgb and elem.get("indexed") is not None:
+            rgb = self.indexed.get(int(elem.get("indexed")))
+        if not rgb and _truth(elem.get("auto")):
+            rgb = default
+        if not rgb or not re.fullmatch(r"(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}", rgb):
+            return None
+        rgb = rgb[-6:].upper()
+        tint = float(elem.get("tint", "0"))
+        if tint:
+            red, green, blue = (int(rgb[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            hue, lightness, saturation = colorsys.rgb_to_hls(red, green, blue)
+            lightness = lightness * (1 + tint) if tint < 0 else lightness * (1 - tint) + tint
+            rgb = "".join(f"{round(max(0, min(1, c)) * 255):02X}" for c in colorsys.hls_to_rgb(hue, lightness, saturation))
+        return rgb
+
+    def effective(self, index):
+        if index < 0 or index >= len(self.xfs):
+            raise ValueError(f"Style index out of range: {index}")
+        xf = self.xfs[index]
+        base_id = int(xf.get("xfId", "0"))
+        base = self.bases[base_id] if 0 <= base_id < len(self.bases) else ET.Element("xf")
+        result = {}
+        for attr, apply in (("fontId", "applyFont"), ("fillId", "applyFill"), ("numFmtId", "applyNumberFormat"), ("borderId", "applyBorder")):
+            result[attr] = int(base.get(attr, "0") if xf.get(apply) in ("0", "false") else xf.get(attr, base.get(attr, "0")))
+        alignment = base.find(NSP + "alignment")
+        if xf.find(NSP + "alignment") is not None and xf.get("applyAlignment") not in ("0", "false"):
+            alignment = xf.find(NSP + "alignment")
+        result["alignment"] = dict(alignment.attrib) if alignment is not None else {}
+        if not 0 <= result["fontId"] < len(self.fonts) or not 0 <= result["fillId"] < len(self.fills):
+            raise ValueError(f"Style {index} references an invalid font or fill")
+        font = self.fonts[result["fontId"]]
+        name, size, bold = (font.find(NSP + key) for key in ("name", "sz", "b"))
+        result["font_name"] = name.get("val") if name is not None else None
+        result["font_size"] = float(size.get("val")) if size is not None else None
+        result["font_bold"] = bold is not None and _truth(bold.get("val", "1"))
+        result["font_color"] = self.color(font.find(NSP + "color"), "000000")
+        result["format"] = self.formats.get(result["numFmtId"], f"unknown:{result['numFmtId']}")
+        pattern = self.fills[result["fillId"]].find(NSP + "patternFill")
+        result["fill"] = "none" if pattern is not None and pattern.get("patternType", "none") == "none" else None
+        if pattern is not None and pattern.get("patternType") == "solid":
+            result["fill"] = self.color(pattern.find(NSP + "fgColor"))
+        border = self.borders[result["borderId"]] if 0 <= result["borderId"] < len(self.borders) else None
+        edges = [border.find(NSP + side) for side in ("left", "right", "top", "bottom")] if border is not None else []
+        result["fine_box"] = bool(edges) and all(
+            edge is not None and edge.get("style") == "thin" and self.color(edge.find(NSP + "color")) == "E6E8E9"
+            for edge in edges)
+        result["has_edge"] = any(edge is not None and edge.get("style") not in (None, "none") for edge in edges)
+        return result
+
+
+TAB_COLORS = {"目录": None, "主表": "526E63", "分表": "526E63", "填报": "456EA4", "参数": "456EA4",
+              "测算": "938155", "校验": "938155", "附表": "999999", "口径": "999999"}
+
+
+def _layout_spec(sheet):
+    """Keep old column/type specs valid. New specs opt into full checks with layer."""
+    name = sheet["name"]
+    if "layer" in sheet and sheet["layer"] not in TAB_COLORS:
+        raise ValueError(f"{name}: unknown layer")
+    detail = sheet["kind"] == "detail"
+    if detail and ("body_range" in sheet or "data_ranges" in sheet):
+        raise ValueError(f"{name}: detail body and data follow table_range")
+    body = sheet.get("bounds") if detail else _range(sheet["body_range"]) if "body_range" in sheet else None
+    sheet["body"] = body
+    if "layer" in sheet and (not body or body[:2] != (3, 5) or body[2] >= 16384 or body[3] >= 1048576):
+        raise ValueError(f"{name}: expected a C5 body with room for its white margin")
+    for key in ("navigation_ranges", "side_ranges", "data_ranges"):
+        vals = sheet.get(key, [])
+        if not isinstance(vals, list) or (vals and not body):
+            raise ValueError(f"{name}: {key} needs an array and defined body")
+        sheet[key] = [_range(r) for r in vals]
+    for a, b, c, d in sheet["navigation_ranges"]:
+        if b != 3 or d != 3 or a < 3 or body[1] < 5:
+            raise ValueError(f"{name}: navigation belongs in row 3 from C3")
+    for a, b, c, d in sheet["side_ranges"]:
+        if a <= body[2] + 1 or b < 5:
+            raise ValueError(f"{name}: side content needs a clear right margin")
+    if "layer" not in sheet:
+        return
+    boxes = sheet["data_ranges"]
+    table = sheet.get("bounds")
+    if table and table[1] < table[3]:
+        box = (table[0], table[1] + 1, table[2], table[3])
+        if box not in boxes:
+            boxes.append(box)
+    for a, b, c, d in boxes + sheet["header_ranges"] + sheet["title_ranges"] + sheet["key_total_ranges"] + ([table] if table else []):
+        if a < body[0] or b < body[1] or c > body[2] or d > body[3]:
+            raise ValueError(f"{name}: declared block outside body")
+    for i, (a, b, c, d) in enumerate(boxes):
+        for x, y, z, w in boxes[:i]:
+            if a <= z + 1 and x <= c + 1 and b <= w and y <= d:
+                raise ValueError(f"{name}: adjacent horizontal tables need an empty column")
+
+
+def _validate_spec(spec):
+    if not isinstance(spec, dict) or set(spec) != {"sheets"} or not isinstance(spec["sheets"], list) or not spec["sheets"]:
+        raise ValueError("Spec must contain a nonempty sheets array")
+    by_name = {}
+    for item in spec["sheets"]:
+        if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
+                "navigation_ranges", "side_ranges", "data_ranges"}:
+            raise ValueError("Unknown or malformed sheet spec fields")
+        name = item.get("name")
+        if not isinstance(name, str) or not name or name in by_name:
+            raise ValueError("Spec sheet names must be nonempty and unique")
+        if item.get("kind") not in ("detail", "report"):
+            raise ValueError(f"{name}: kind must be detail or report")
+        normalized = dict(item)
+        role = item.get("role", "detail" if item["kind"] == "detail" else "model")
+        valid_roles = ("detail",) if item["kind"] == "detail" else ("model", "summary", "check")
+        if role not in valid_roles:
+            raise ValueError(f"{name}: invalid worksheet role: {role!r}")
+        normalized["role"] = role
+        totals = item.get("key_total_ranges", [])
+        if not isinstance(totals, list) or (totals and role != "summary"):
+            raise ValueError(f"{name}: key_total_ranges requires the summary role")
+        normalized["key_total_ranges"] = [_range(value) for value in totals]
+        if any((b[2]-b[0]+1)*(b[3]-b[1]+1) > 100000 for b in normalized["key_total_ranges"]):
+            raise ValueError(f"{name}: key total range exceeds 100000 cells")
+        if item["kind"] == "detail" and ("table_range" not in item or "columns" not in item):
+            raise ValueError(f"{name}: detail requires table_range and columns")
+        if ("table_range" in item) != ("columns" in item):
+            raise ValueError(f"{name}: table_range and columns must be supplied together")
+        if "table_range" in item:
+            bounds = _range(item["table_range"])
+            columns = item["columns"]
+            expected = {_col_name(i) for i in range(bounds[0], bounds[2] + 1)}
+            if not isinstance(columns, dict) or set(columns) != expected:
+                raise ValueError(f"{name}: columns must cover every table column exactly")
+            for col, desc in columns.items():
+                if not isinstance(desc, dict) or set(desc) - {"type", "header"} or desc.get("type") not in TYPE_FORMATS:
+                    raise ValueError(f"{name}!{col}: unknown field type or descriptor")
+                if not isinstance(desc.get("header"), str) or not desc["header"]:
+                    raise ValueError(f"{name}!{col}: a nonempty header is required")
+            normalized["bounds"] = bounds
+        for field in ("header_ranges", "title_ranges"):
+            ranges = item.get(field, [])
+            if not isinstance(ranges, list):
+                raise ValueError(f"{name}: {field} must be an array")
+            normalized[field] = [_range(value) for value in ranges]
+            for bounds in normalized[field]:
+                if field == "title_ranges" and bounds[1] != bounds[3]:
+                    raise ValueError(f"{name}: cross-column titles must occupy one row")
+                if (bounds[2] - bounds[0] + 1) * (bounds[3] - bounds[1] + 1) > 100000:
+                    raise ValueError(f"{name}: header/title range exceeds 100000 cells")
+        if item["kind"] == "detail" and (item.get("title_ranges") or item.get("header_ranges")):
+            raise ValueError(f"{name}: detail headers are defined only by table_range/columns")
+        _layout_spec(normalized)
+        cell_types = item.get("cell_types", {})
+        if not isinstance(cell_types, dict):
+            raise ValueError(f"{name}: cell_types must map cells to types")
+        for ref, field_type in cell_types.items():
+            col, row = _cell_position(ref)
+            if item["kind"] == "detail" and not any(_within(ref, b) for b in normalized["side_ranges"]):
+                raise ValueError(f"{name}!{ref}: detail cell_types must be in the right-side area")
+            if not isinstance(field_type, str) or field_type not in TYPE_FORMATS:
+                raise ValueError(f"{name}!{ref}: unknown cell type")
+            if "bounds" in normalized and _within(ref, normalized["bounds"]) and row > normalized["bounds"][1]:
+                if field_type != item["columns"][_col_name(col)]["type"]:
+                    raise ValueError(f"{name}!{ref}: cell_types conflicts with column type")
+        normalized["cell_types"] = cell_types
+        notes = item.get("notes", {})
+        if not isinstance(notes, dict):
+            raise ValueError(f"{name}: notes must map cell references to complete text")
+        for ref, value in notes.items():
+            _cell_position(ref)
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{name}!{ref}: note text must be a nonempty string")
+            if item["kind"] == "detail" and not _within(ref, normalized["bounds"]):
+                raise ValueError(f"{name}!{ref}: detail notes must be inside table_range")
+        normalized["notes"] = notes
+        by_name[name] = normalized
+    if any("layer" in item for item in by_name.values()) and not all("layer" in item for item in by_name.values()):
+        raise ValueError("Declare layer for every sheet in a standard layout")
+    return by_name
+
+
+def _cell_text(cell, shared):
+    if cell is None:
+        return ""
+    kind = cell.get("t", "n")
+    if kind == "inlineStr":
+        return "".join(t.text or "" for t in cell.findall(f"{NSP}is//{NSP}t"))
+    value = cell.findtext(NSP + "v", "")
+    if kind == "s":
+        index = int(value)
+        if index < 0 or index >= len(shared):
+            raise ValueError(f"Invalid shared string index: {index}")
+        return shared[index]
+    return value
+
+
+def _has_content(cell, shared):
+    return cell is not None and (cell.find(NSP + "f") is not None or _cell_text(cell, shared) != "")
+
+
+def _header_fill_allowed(fill):
+    if fill in ("none", "FFFFFF"):
+        return True
+    if fill is None:
+        return False
+    red, green, blue = (int(fill[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    _, saturation, brightness = colorsys.rgb_to_hsv(red, green, blue)
+    return saturation <= 0.25 and brightness >= 0.8
+
+
+def _audit_layers(workbook, specs, issue):
+    names = [s.get("name") for s in workbook.findall(f"{NSP}sheets/{NSP}sheet") if s.get("state", "visible") == "visible"]
+    layers = [specs[n]["layer"] for n in names]
+    if len(names) - layers.count("目录") >= 6 and "目录" not in layers:
+        issue("directory_missing", "Six or more visible business sheets normally need a directory", warning=True)
+    for i, (name, layer) in enumerate(zip(names, layers)):
+        if layer == "目录":
+            if i or name != "目录":
+                issue("directory_position", "Directory must be named 目录 and appear first", name)
+        elif len(names) > 1:
+            number = str(layers[:i].count(layer) + 1) if layers.count(layer) > 1 else ""
+            prefix = f"{layer}{number} - "
+            if not name.startswith(prefix) or not name[len(prefix):] or name[len(prefix):].strip() != name[len(prefix):]:
+                issue("layer_name", f"Expected {prefix!r} followed by a business topic", name)
+
+
+def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
+    """Inspect actual cells, including blanks. Avoid expansion of whole-sheet defaults."""
+    left, top, right, bottom = spec["body"]
+    color = root.find(f"{NSP}sheetPr/{NSP}tabColor")
+    expected = TAB_COLORS[spec["layer"]]
+    if styles.color(color) != expected or (expected is None and color is not None):
+        issue("tab_color", f"Expected tab color {expected or 'none'}", name)
+    fmt = root.find(NSP + "sheetFormatPr")
+    if fmt is None or abs(float(fmt.get("defaultRowHeight", "0")) - 14.2) > 0.01:
+        issue("default_height", "Use the KaiTi 11 pt default height 14.2", name)
+    cols = root.findall(f"{NSP}cols/{NSP}col")
+    cursor = 1
+    for col in cols:
+        if int(col.get("min")) != cursor or styles.effective(int(col.get("style", "0")))["fill"] != "E3E3E3":
+            issue("gray_background", "Use uniform gray column defaults through XFD", name)
+            break
+        cursor = int(col.get("max")) + 1
+    else:
+        if cursor != 16385:
+            issue("gray_background", "Exterior is missing gray column defaults", name)
+    pane = root.find(f"{NSP}sheetViews/{NSP}sheetView/{NSP}pane")
+    xs = int(float(pane.get("xSplit", "0"))) if pane is not None else 0
+    ys = int(float(pane.get("ySplit", "0"))) if pane is not None else 0
+    if pane is None or pane.get("state") != "frozen" or xs < 3 or ys < (5 if spec["kind"] == "detail" else 3):
+        issue("frozen_pane", "Freeze navigation, key columns, and single-table detail header", name)
+    rows = {int(r.get("r")): r for r in root.findall(f"{NSP}sheetData/{NSP}row")}
+    links = {link.get("ref") for link in root.findall(f"{NSP}hyperlinks/{NSP}hyperlink")
+             if link.get("location") or link.get(R + "id")}
+    first = set()
+
+    def problem(code, text, ref):
+        if code not in first:
+            first.add(code)
+            issue(code, text, name, ref)
+
+    def height(row, value):
+        if row not in rows or abs(float(rows[row].get("ht", "0")) - value) > 0.01:
+            problem("role_height", f"Expected {value} pt", f"C{row}")
+
+    height(3, 18)
+    for block in spec["title_ranges"]:
+        height(block[1], 24 if block[1] == top else 19)
+    if spec["kind"] == "detail":
+        filtered = root.find(NSP + "autoFilter") is not None or root.find(NSP + "tableParts") is not None
+        height(5, 19 if filtered else 18)
+    frame_count = 0
+    for ref, cell in cells.items():
+        x, y = _cell_position(ref)
+        style = effective.get(ref, {})
+        present = _has_content(cell, shared)
+        frame = (left-1 <= x <= right+1 and top-1 <= y <= bottom+1 and not _within(ref, spec["body"]))
+        if frame:
+            frame_count += 1
+            if present or style.get("fill") not in ("none", "FFFFFF") or style.get("has_edge"):
+                problem("white_frame", "A blank white borderless cell is required", ref)
+        elif not _within(ref, spec["body"]):
+            if style.get("fill") != "E3E3E3":
+                problem("exterior_fill", "Keep the exterior uniformly gray", ref)
+            if present and not any(_within(ref, b) for b in spec["navigation_ranges"] + spec["side_ranges"]):
+                problem("undeclared_exterior", "Content outside declared body, navigation and side areas", ref)
+        if present:
+            if (style.get("font_size") or 0) < 11 or _truth(style.get("alignment", {}).get("shrinkToFit")):
+                problem("small_text", "Use readable 11 pt or larger without shrinking", ref)
+            if y >= top and y in rows and float(rows[y].get("ht", "14.2")) < 14.19:
+                problem("short_data_row", "Content row below default height", ref)
+    if spec["navigation_ranges"] and not any(block[0] <= xs for block in spec["navigation_ranges"]):
+        issue("navigation_unfrozen", "Keep a primary link in the frozen top-left pane", name)
+    for block in spec["navigation_ranges"]:
+        for ref in _refs(block):
+            if not _has_content(cells.get(ref), shared) or (ref not in links and not re.match(
+                    r"(?i)(?:_xlfn\.)?HYPERLINK\(", cells[ref].findtext(NSP + "f", ""))):
+                problem("missing_navigation_link", "Navigation requires a labeled hyperlink", ref)
+    if frame_count != 2 * (right-left+1 + bottom-top+1) + 4:
+        issue("missing_frame", "White perimeter incomplete", name)
+    if spec["kind"] == "report" and not spec["data_ranges"] and not spec.get("bounds"):
+        issue("data_range_review", "Confirm there are no ordinary data blocks needing border checks", name, warning=True)
+    for block in spec["data_ranges"]:
+        a, b, c, d = block
+        if (c-a+1)*(d-b+1) > len(cells):
+            issue("missing_data_cell", "Data rectangle has more positions than actual cells", name)
+            continue
+        for ref in _refs(block):
+            style = effective.get(ref)
+            if not style:
+                problem("missing_data_cell", "Style every cell, including blank data", ref)
+            elif style.get("fill") not in ("none", "FFFFFF"):
+                problem("data_background", "Use white or no fill for ordinary data", ref)
+            elif not style["fine_box"]:
+                problem("data_border", "Expected four thin #E6E8E9 borders", ref)
+    if spec["kind"] == "detail":
+        for y, row in rows.items():
+            if top < y <= bottom and ("ht" in row.attrib or _truth(row.get("customHeight"))):
+                problem("detail_height", "Let detail rows inherit the default height", f"C{y}")
+
+
+def audit(target, spec=None, *, allow_style_overrides=False):
+    results = {"violations": [], "warnings": [], "summary": {"total_cells_inspected": 0, "formula_cells": 0, "input_cells": 0,
+               "sheets_expected": 0, "sheets_inspected": 0, "number_formats_scope": "spec columns and cell_types; uncovered report numbers require review" if spec is not None else "not checked without spec"}}
+    def issue(kind, detail, sheet=None, cell=None, warning=False):
+        item = {"type": kind, "detail": detail}
+        if sheet is not None:
+            item["sheet"] = sheet
+        if cell is not None:
+            item["cell"] = cell
+        results["warnings" if warning else "violations"].append(item)
+    package = None
+    try:
+        package = Package(target)
+        workbook, rels, sheets = package.workbook()
+        results["summary"]["sheets_expected"] = len(sheets)
+        specifications = {}
+        if spec is not None:
+            try:
+                specifications = _validate_spec(spec)
+            except (TypeError, ValueError) as exc:
+                issue("invalid_spec", str(exc))
+                return _finish(results)
+            missing = sorted({name for name, _ in sheets} - set(specifications))
+            extra = sorted(set(specifications) - {name for name, _ in sheets})
+            if missing or extra:
+                issue("spec_sheet_coverage", f"Unspecified sheets: {missing}; nonexistent sheets in spec: {extra}")
+                return _finish(results)
+        layout = bool(specifications) and all("layer" in item for item in specifications.values()) and not allow_style_overrides
+        results["summary"]["layout_sheets"] = 0
+        if layout:
+            _audit_layers(package.xml(workbook), specifications, issue)
+        styles_part = _part_by_type(package, workbook, rels, "styles", "xl/styles.xml")
+        if not styles_part:
+            raise ValueError("No styles part")
+        theme_part = _part_by_type(package, workbook, rels, "theme")
+        styles = Styles(package.xml(styles_part), package.xml(theme_part) if theme_part else None)
+        for tag in ("numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs"):
+            elem = styles.root.find(NSP + tag)
+            if elem is not None and elem.get("count") is not None and int(elem.get("count")) != len(elem):
+                issue("count_mismatch", f"{tag}: declared {elem.get('count')}, actual {len(elem)}")
+        patterns = [fill.find(NSP + "patternFill") for fill in styles.fills[:2]]
+        if len(patterns) != 2 or [p.get("patternType") if p is not None else None for p in patterns] != ["none", "gray125"]:
+            issue("missing_required_fills", "fills[0]/fills[1] must be none/gray125")
+        strings_part = _part_by_type(package, workbook, rels, "sharedStrings", "xl/sharedStrings.xml")
+        shared, shared_items = [], []
+        if strings_part:
+            shared_items = package.xml(strings_part).findall(NSP + "si")
+            shared = ["".join(t.text or "" for t in item.iter(NSP + "t")) for item in shared_items]
+        cache = {}
+        for name, part in sheets:
+            root, sheet_spec = package.xml(part), specifications.get(name)
+            cells, effective = {}, {}
+            col_styles = list(root.findall(f"{NSP}cols/{NSP}col"))
+            for row in root.findall(f"{NSP}sheetData/{NSP}row"):
+                for cell in row.findall(NSP + "c"):
+                    ref = cell.get("r", "")
+                    col, _ = _cell_position(ref)
+                    if ref in cells:
+                        raise ValueError(f"Duplicate cell {name}!{ref}")
+                    cells[ref] = cell
+                    results["summary"]["total_cells_inspected"] += 1
+                    formula = cell.find(NSP + "f") is not None
+                    if formula:
+                        results["summary"]["formula_cells"] += 1
+                    elif _has_content(cell, shared):
+                        results["summary"]["input_cells"] += 1
+                    index = cell.get("s")
+                    if index is None and _truth(row.get("customFormat")):
+                        index = row.get("s")
+                    if index is None:
+                        for column in col_styles:
+                            if int(column.get("min", "0")) <= col <= int(column.get("max", "0")):
+                                index = column.get("style")
+                    try:
+                        idx = int(index or "0")
+                        if idx not in cache:
+                            cache[idx] = styles.effective(idx)
+                        style = cache[idx].copy()
+                    except ValueError as exc:
+                        issue("style_index_out_of_range", str(exc), name, ref)
+                        continue
+                    effective[ref] = style
+                    rich_root = cell.find(NSP + "is")
+                    if cell.get("t") == "s":
+                        rich_root = shared_items[int(cell.findtext(NSP + "v"))]
+                    style["rich_colors"] = [styles.color(color, style["font_color"]) for color in rich_root.findall(f"{NSP}r/{NSP}rPr/{NSP}color")] if rich_root is not None else []
+                    if formula and style["font_color"] == "0000FF":
+                        issue("formula_cell_blue_font", "Formula cells require black or cross-sheet green font", name, ref)
+                    if sheet_spec:
+                        if not allow_style_overrides and style["font_name"] != "\u6977\u4f53":
+                            issue("unexpected_cell_font", "Default font must be KaiTi", name, ref)
+                        if style["alignment"].get("vertical") != "center":
+                            issue("vertical_not_centered", "Effective cell alignment must be vertically centered", name, ref)
+                        if _truth(style["alignment"].get("wrapText")):
+                            issue("automatic_wrap", "Automatic wrapping must be disabled", name, ref)
+            results["summary"]["sheets_inspected"] += 1
+            if sheet_spec:
+                if layout:
+                    _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
+                    results["summary"]["layout_sheets"] += 1
+                _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue, allow_style_overrides)
+    except (OSError, KeyError, ValueError, TypeError, ET.ParseError, zipfile.BadZipFile) as exc:
+        issue("package_error", str(exc))
+    finally:
+        if package:
+            package.close()
+    return _finish(results)
+
+
+def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issue, allow_style_overrides):
+    if root.find(f"{NSP}mergeCells/{NSP}mergeCell") is not None:
+        issue("merged_cells", "Generated workbooks must use center across selection instead of merges", name)
+    if any(elem.tag.split("}")[-1] in ("conditionalFormatting", "conditionalFormattings") for elem in root.iter()):
+        issue("conditional_formatting_review", "Conditional formatting may override fonts/fills; static style coverage is incomplete", name, warning=True)
+    relationships = package.relationships(part)
+    for table_part in root.findall(f"{NSP}tableParts/{NSP}tablePart"):
+        rel = relationships.get(table_part.get(R + "id"))
+        if not rel or not rel.get("Type", "").endswith("/table"):
+            raise ValueError(f"Invalid table relationship in {name}")
+        table = package.xml(package.resolve(part, rel))
+        info = table.find(NSP + "tableStyleInfo")
+        if info is not None:
+            if _truth(info.get("showRowStripes")) or _truth(info.get("showColumnStripes")):
+                issue("table_banding", "Alternating table row/column fills must be disabled", name)
+            if info.get("name"):
+                issue("table_style_review", "Named table style may override header/body formatting; verify rendered appearance", name, warning=True)
+
+    def check_header(ref, title=False, spans=True):
+        if ref not in effective:
+            issue("header_cell_missing", "Header/title range requires an explicit styled cell", name, ref)
+            return
+        style = effective[ref]
+        if style["font_color"] != "000000" or any(color != "000000" for color in style["rich_colors"]):
+            issue("header_font_not_black", "Title/header font must be black", name, ref)
+        wanted = "centerContinuous" if title and spans else "center"
+        if style["alignment"].get("horizontal") != wanted:
+            issue("title_not_center_continuous" if title else "header_not_centered", f"Horizontal alignment must be {wanted}", name, ref)
+        if not allow_style_overrides:
+            expected_size = 15 if title else 11
+            if not style["font_bold"] or style["font_size"] != expected_size:
+                issue("header_font_weight_or_size", f"Expected bold {expected_size} pt", name, ref)
+            fills = ("F0EFEC",) if spec["role"] == "detail" else ("none", "FFFFFF")
+            if style["fill"] not in fills:
+                issue("header_fill_not_default", f"Expected {fills} for {spec['role']} title/header", name, ref)
+        if not _header_fill_allowed(style["fill"]):
+            issue("header_fill_not_muted", "Header/title fill must be none, white, or HSV saturation <= 0.25 and brightness >= 0.8", name, ref)
+
+    if not allow_style_overrides:
+        for bounds in spec["key_total_ranges"]:
+            for ref in _refs(bounds):
+                if effective.get(ref, {}).get("fill") != "EEF2EF":
+                    issue("summary_total_fill", "Key summary totals require pale gray-green #EEF2EF", name, ref)
+
+    covered = set()
+    bounds = spec.get("bounds")
+    if bounds:
+        for col, descriptor in spec["columns"].items():
+            ref = f"{col}{bounds[1]}"
+            check_header(ref)
+            if _cell_text(cells.get(ref), shared) != descriptor["header"]:
+                issue("header_text_mismatch", f"Expected field name {descriptor['header']!r}", name, ref)
+        for ref, cell in cells.items():
+            if not _within(ref, bounds):
+                if spec["kind"] == "detail" and _has_content(cell, shared):
+                    side = any(_within(ref, b) for b in spec["side_ranges"])
+                    nav = any(_within(ref, b) for b in spec["navigation_ranges"])
+                    if not side and not nav:
+                        issue("detail_extra_content", "Content outside table and declared navigation or side ranges", name, ref)
+                    elif cell.get("t", "n") in ("n", "d") or cell.find(NSP + "f") is not None:
+                        if side and ref not in spec["cell_types"]:
+                            issue("side_type_uncovered", "Type all auxiliary values and formulas in cell_types", name, ref)
+                        if nav and not re.match(r"(?i)(?:_xlfn\.)?HYPERLINK\(", cell.findtext(NSP + "f", "")):
+                            issue("invalid_navigation", "Only navigation links belong in row 3", name, ref)
+                continue
+            col, row = _cell_position(ref)
+            if row == bounds[1] or ref not in effective:
+                continue
+            style = effective[ref]
+            if spec["kind"] == "detail" and style["fill"] not in ("none", "FFFFFF"):
+                issue("detail_body_fill", "Detail body cells must have no fill or plain white fill", name, ref)
+            if not _has_content(cell, shared):
+                continue
+            field_type = spec["columns"][_col_name(col)]["type"]
+            _check_field(name, ref, cell, style, field_type, shared, issue)
+            covered.add(ref)
+    for ref, field_type in spec["cell_types"].items():
+        if ref not in cells or not _has_content(cells[ref], shared):
+            issue("typed_cell_missing", "A cell_types entry references a missing or empty cell", name, ref)
+        elif ref not in covered and ref in effective:
+            _check_field(name, ref, cells[ref], effective[ref], field_type, shared, issue)
+        covered.add(ref)
+    if spec["kind"] == "report":
+        for ref, cell in cells.items():
+            if any(_within(ref, b) for b in spec["navigation_ranges"]) and re.match(r"(?i)(?:_xlfn\.)?HYPERLINK\(", cell.findtext(NSP + "f", "")):
+                continue
+            if ref not in covered and (cell.get("t", "n") in ("n", "d") or (cell.find(NSP + "f") is not None and any(_within(ref, b) for b in spec["side_ranges"]))) and _has_content(cell, shared):
+                issue("report_type_uncovered", "Report numeric/formula cell needs a type in columns or cell_types", name, ref, warning=True)
+    for header_range in spec["header_ranges"]:
+        for ref in _refs(header_range):
+            check_header(ref)
+    for title_range in spec["title_ranges"]:
+        left = f"{_col_name(title_range[0])}{title_range[1]}"
+        for ref in _refs(title_range):
+            check_header(ref, title=True, spans=title_range[0] != title_range[2])
+            if ref != left and _has_content(cells.get(ref), shared):
+                issue("title_extra_content", "Only the leftmost cell may contain the cross-column title", name, ref)
+        if not _has_content(cells.get(left), shared):
+            issue("title_missing", "Cross-column title must be stored in the leftmost cell", name, left)
+    notes = {}
+    for rel in relationships.values():
+        if rel.get("Type", "").endswith("/comments"):
+            comments = package.xml(package.resolve(part, rel))
+            for comment in comments.findall(f"{NSP}commentList/{NSP}comment"):
+                ref = comment.get("ref", "")
+                _cell_position(ref)
+                if ref in notes:
+                    raise ValueError(f"Duplicate note at {name}!{ref}")
+                notes[ref] = "".join(t.text or "" for t in comment.findall(f"{NSP}text//{NSP}t"))
+    for ref, expected in spec["notes"].items():
+        if ref not in notes:
+            issue("note_missing", "Required traditional cell note is missing or not linked to this worksheet", name, ref)
+        elif notes[ref] != expected:
+            issue("note_text_mismatch", "Note text does not exactly match the complete expected text", name, ref)
+
+    # Check necessity patterns in actual linked notes, including notes omitted
+    # from the generation spec. These are review signals, not deletion rules.
+    repeated = {}
+    for ref, text in notes.items():
+        normalized = " ".join(text.split())
+        if normalized:
+            repeated.setdefault(normalized, []).append(ref)
+    for refs in repeated.values():
+        if len(refs) > 1:
+            preview = ", ".join(refs[:5]) + (", ..." if len(refs) > 5 else "")
+            issue("repeated_note_text", f"Same explanation appears in {len(refs)} cells ({preview}); review whether one header note is sufficient. Preserve user-authored information.", name, warning=True)
+    if spec["kind"] == "detail":
+        populated = {}
+        for ref, cell in cells.items():
+            col, row = _cell_position(ref)
+            if _within(ref, bounds) and row > bounds[1] and _has_content(cell, shared):
+                populated.setdefault(col, []).append(ref)
+        for col, refs in populated.items():
+            # One record with a specific note is not evidence of copying.
+            if len(refs) > 1 and all(ref in notes for ref in refs):
+                issue("detail_note_column_filled", f"Every populated data cell in column {_col_name(col)} has a note ({len(refs)} records); review for copied explanations. Prefer a header note or a business remarks field; retain explicitly requested record notes.", name, warning=True)
+
+
+def _check_field(name, ref, cell, style, field_type, shared, issue):
+    expected = TYPE_FORMATS[field_type]
+    allowed = {expected, "General"} if field_type == "text" else {expected}
+    if style["format"].lower() not in {item.lower() for item in allowed}:
+        issue("number_format_mismatch", f"Field type {field_type} requires {expected!r}; actual {style['format']!r}", name, ref)
+    kind = cell.get("t", "n")
+    if field_type == "text":
+        if kind not in ("s", "inlineStr", "str"):
+            issue("field_type_mismatch", "Identifiers/text must be stored as text, not numbers", name, ref)
+    elif cell.find(NSP + "f") is None:
+        value = _cell_text(cell, shared)
+        if field_type in ("date", "datetime") and kind == "d":
+            return
+        try:
+            number = float(value)
+            valid = kind == "n" and math.isfinite(number)
+            if field_type in ("integer", "year", "index"):
+                valid = valid and number.is_integer()
+        except ValueError:
+            valid = False
+        if not valid:
+            issue("field_type_mismatch", f"Field type {field_type} must contain an appropriate numeric value", name, ref)
+
+
+def _finish(results):
+    results["summary"]["violations"] = len(results["violations"])
+    results["summary"]["warnings"] = len(results["warnings"])
+    results["summary"]["status"] = "FAIL" if results["violations"] else "REVIEW" if results["warnings"] else "PASS"
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", help="XLSX/XLSM file or unpacked package directory")
+    parser.add_argument("--spec", help="UTF-8 JSON output specification")
+    parser.add_argument("--allow-style-overrides", action="store_true", help="Skip the default font family, title/header weight and size, exact fill and layout checks for explicitly requested variants")
+    parser.add_argument("--json", action="store_true", help="Machine-readable report")
+    parser.add_argument("--summary", action="store_true", help="Suppress violation details")
+    args = parser.parse_args()
+    spec = None
+    try:
+        if args.spec:
+            spec = json.loads(Path(args.spec).read_text(encoding="utf-8-sig"))
+            if spec is None:
+                raise ValueError("Spec must be a JSON object, not null")
+        results = audit(args.target, spec, allow_style_overrides=args.allow_style_overrides)
+    except (OSError, ValueError) as exc:
+        results = _finish({"violations": [{"type": "invalid_spec", "detail": str(exc)}], "warnings": [], "summary": {}})
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+    else:
+        print(f"Target: {args.target}")
+        print(f"Sheets: {results['summary'].get('sheets_inspected', 0)}/{results['summary'].get('sheets_expected', 0)}; cells: {results['summary'].get('total_cells_inspected', 0)}")
+        if not args.summary:
+            for level in ("violations", "warnings"):
+                for item in results[level]:
+                    location = f" [{item['sheet']}!{item.get('cell', '')}]" if "sheet" in item else ""
+                    print(f"{level.upper()}{location} {item['type']}: {item['detail']}")
+        print(f"{results['summary']['status']} - {len(results['violations'])} violation(s), {len(results['warnings'])} review item(s)")
+        if args.spec:
+            print("Number formats checked by spec columns and cell_types; uncovered report numbers require review.")
+    return 1 if results["violations"] else 2 if args.spec and results["warnings"] else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

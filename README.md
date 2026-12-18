@@ -1,0 +1,56 @@
+# minimax-xlsx
+
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.1**。
+
+[下载 v1.1 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.1/minimax-xlsx-v1.1.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+
+## 安装到 Codex
+
+1. 下载并解压安装包，将其中的 `minimax-xlsx` 文件夹放入用户技能目录。Windows 路径为 `%USERPROFILE%\.agents\skills\`，macOS 和 Linux 路径为 `~/.agents/skills/`。如果已有同名技能，请先将它备份到该目录之外。
+2. 确认最终路径是 `~/.agents/skills/minimax-xlsx/SKILL.md`。在该文件所在目录打开终端，使用 Codex 可用的 Python 环境执行下面的安装命令。本次发布使用 Python 3.13 测试。
+3. 重新打开 Codex，在新对话中输入 `$minimax-xlsx` 和任务要求。
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+也可以用 Git 安装到同一目录。首次安装时在 PowerShell 或常用 Unix shell 执行以下命令，然后按上面的步骤安装依赖。
+
+```sh
+git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/minimax-xlsx"
+```
+
+## 试用
+
+> $minimax-xlsx 生成一份订单毛利测算表。用 3 笔示例订单，分别列出订单号、收入、成本、毛利和毛利率。主表汇总结果，附表保留明细，用公式计算，添加返回主表和查看明细的链接。
+
+新建或明确要求统一格式时，主体默认从 C5 开始。第 3 行放导航，冻结顶部和左侧标识列。表外是灰色背景，主体四周留一圈白边。说明放在对应区块右侧。普通明细行继承默认行高，数据格使用极浅细框。局部修改已有文件时保留无关的内容和布局。
+
+| 标签 | 工作表类型 | 用途 |
+| --- | --- | --- |
+| 无色 | 目录 | 可见业务表达到 6 张时默认添加 |
+| 绿色 | 主表、分表 | 核心结果与分项结果 |
+| 蓝色 | 填报、参数 | 录入与共用假设 |
+| 灰金色 | 测算、校验 | 计算与核对 |
+| 灰色 | 附表、口径 | 来源记录与共用定义 |
+
+每种类型单独编号，例如 `分表1 - 区域毛利`、`分表2 - 产品毛利`。同类只有一张时省略序号，例如 `主表 - 经营汇总`。
+
+## 文件与验证
+
+- [生成](references/create.md)使用 [OOXML 模板](templates/minimal_xlsx) 构建 XLSX。[编辑](references/edit.md)通过解包、局部修改和重新打包处理已有工作簿。
+- [读取与分析](references/read-analyze.md)支持 XLSX、XLSM、CSV 和 TSV。大型工作簿先读取元数据，再按范围提取。
+- [交付检查](references/validate.md)分别核对文件结构、公式和样式。格式审计使用随任务生成的 JSON 规格，字段和示例见[格式说明第 4 节](references/format.md)。静态检查无法确认业务口径或实际重算结果。
+
+在技能目录中运行以下命令可检查安装。第一条运行自动化测试，第二条检查当前环境是否支持 LibreOffice 重算。
+
+```sh
+python -B -m unittest discover -s tests
+python scripts/libreoffice_recalc.py --check
+```
+
+实际显示受系统字体和电子表格软件影响。默认字体为楷体 11 磅。Windows 安装桌面 Excel 后可通过 COM 验证显示和交互，LibreOffice 可用于可选的公式重算。
+
+## 来源与许可
+
+本仓库基于 MiniMax 的 minimax-xlsx，包含中文排版规范、样式审计、模板及相关测试。使用 [MIT 许可](LICENSE)，保留上游版权声明。
