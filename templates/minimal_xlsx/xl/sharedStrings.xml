@@ -6,7 +6,7 @@
   in the cell, each text string is stored here once, and cells reference it
   by 0-based index:
 
-      <c r="C5" t="s"><v>0</v></c>  →  first string in this table
+      <c r="D5" t="s"><v>0</v></c>  →  first string in this table
 
   To add strings:
   1. Append a new <si><t>Your Text</t></si> element

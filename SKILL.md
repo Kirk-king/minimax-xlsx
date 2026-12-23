@@ -3,7 +3,7 @@ name: minimax-xlsx
 description: 用于实际 Excel 或电子表格文件的读取、分析、生成、编辑、修复和验收，包括 XLSX、XLSM、CSV 和 TSV。仅讨论公式或在对话中展示 Markdown 表格时无需加载。
 license: MIT
 metadata:
-  version: "1.1"
+  version: "1.2"
   category: productivity
   sources:
     - ECMA-376 Office Open XML File Formats
@@ -19,7 +19,7 @@ Match the requested operation. Read-only questions need no output file. For CSV/
 新建工作簿、明确重构或统一格式时，先读 `references/format.md` 第 1、4 节，按实际用途规划分层和工作表范围。用户明确要求和指定模板优先。局部修改保留原有布局、手改、批注、数据和未涉及的样式，禁止自动迁移整本或重命名。
 
 - 目录无色，主表/分表绿，填报/参数蓝，测算/校验灰金，附表/口径灰。同类多张用阿拉伯数字，如 `分表1 - 账单与毛利核对`，单张省略序号。可见业务表达到 6 张默认加目录。
-- 主体从 C5 开始，明细 C5 表头、C6 起记录。外围统一灰，主体四周一圈白边。第 3 行放冻结导航，保留左侧标识列。说明在相应区块右侧，保留逐笔备注字段。默认零批注。
+- 主体从 D5 开始，明细 D5 表头、D6 起记录。左侧 A、B 两列灰底，C 列和第 4 行为白边。主体右侧留 2 列白边，下方留 10 行白边，外围统一灰。第 3 行从 D3 放冻结导航，保留左侧标识列。说明放在右侧两列白边之外的灰底，保留逐笔备注字段。默认零批注。
 - 数据格四边极浅细框，独立表各自收口，白色空列或单行隔开。楷体 11 磅，明细行继承工作表默认行高（本机 14.2 磅），禁止连续超短数据行。主标题 15 磅、字段 11 磅，均黑色加粗居中，跨列用 `centerContinuous`。全表垂直居中，无合并、自动换行或缩字。
 - 每张表在临时 spec 写 `layer`，明细列逐列列出，报表写 `body_range` 和 `data_ranges`，导航和右侧辅助范围按需声明。验收时检查 `layout_sheets` 覆盖与实表一致，逐项复核 `format.md` 第 5 节。
 

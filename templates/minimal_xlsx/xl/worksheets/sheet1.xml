@@ -1,41 +1,50 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Header-only detail scaffold. Replace fields, tab color, bounds and print area.
-     Keep gray column defaults. Extend the white frame one cell beyond the body.
-     Add links in row 3 when needed. Records start at C6, inherit default row height,
+     A:B gray. White margins: C, row 4, two columns right and ten rows below.
+     Add links in row 3 when needed. Records start at D6, inherit default row height,
      and use the bordered style for every cell, including empty fields. -->
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheetPr><tabColor rgb="FF999999"/></sheetPr>
   <sheetViews>
     <sheetView tabSelected="1" showGridLines="0" workbookViewId="0">
-      <pane xSplit="4" ySplit="5" topLeftCell="E6" activePane="bottomRight" state="frozen"/>
-      <selection pane="topRight" activeCell="E5" sqref="E5"/>
-      <selection pane="bottomLeft" activeCell="C6" sqref="C6"/>
-      <selection pane="bottomRight" activeCell="E6" sqref="E6"/>
+      <pane xSplit="5" ySplit="5" topLeftCell="F6" activePane="bottomRight" state="frozen"/>
+      <selection pane="topRight" activeCell="F5" sqref="F5"/>
+      <selection pane="bottomLeft" activeCell="D6" sqref="D6"/>
+      <selection pane="bottomRight" activeCell="F6" sqref="F6"/>
     </sheetView>
   </sheetViews>
   <sheetFormatPr defaultRowHeight="14.2"/>
   <cols>
-    <col min="1" max="1" width="3.5" style="23" customWidth="1"/>
-    <col min="2" max="2" width="2.5" style="23" customWidth="1"/>
-    <col min="3" max="5" width="18" style="23" customWidth="1"/>
-    <col min="6" max="6" width="2.5" style="23" customWidth="1"/>
-    <col min="7" max="16384" width="12" style="23" customWidth="1"/>
+    <col min="1" max="2" width="3.5" style="23" customWidth="1"/>
+    <col min="3" max="3" width="2.5" style="23" customWidth="1"/>
+    <col min="4" max="6" width="18" style="23" customWidth="1"/>
+    <col min="7" max="8" width="2.5" style="23" customWidth="1"/>
+    <col min="9" max="16384" width="12" style="23" customWidth="1"/>
   </cols>
   <sheetData>
     <row r="1" ht="12" customHeight="1"/>
     <row r="2" ht="12" customHeight="1"/>
     <row r="3" ht="18" customHeight="1"/>
-    <row r="4" ht="12" customHeight="1"><c r="B4" s="24"/><c r="C4" s="24"/><c r="D4" s="24"/><c r="E4" s="24"/><c r="F4" s="24"/></row>
+    <row r="4" ht="12" customHeight="1"><c r="C4" s="24"/><c r="D4" s="24"/><c r="E4" s="24"/><c r="F4" s="24"/><c r="G4" s="24"/><c r="H4" s="24"/></row>
     <row r="5" ht="19" customHeight="1">
-      <c r="B5" s="24"/>
-      <c r="C5" s="4" t="inlineStr"><is><t>编号</t></is></c>
-      <c r="D5" s="4" t="inlineStr"><is><t>项目</t></is></c>
-      <c r="E5" s="4" t="inlineStr"><is><t>金额（元）</t></is></c>
-      <c r="F5" s="24"/>
+      <c r="C5" s="24"/>
+      <c r="D5" s="4" t="inlineStr"><is><t>编号</t></is></c>
+      <c r="E5" s="4" t="inlineStr"><is><t>项目</t></is></c>
+      <c r="F5" s="4" t="inlineStr"><is><t>金额（元）</t></is></c>
+      <c r="G5" s="24"/><c r="H5" s="24"/>
     </row>
-    <row r="6" ht="12" customHeight="1"><c r="B6" s="24"/><c r="C6" s="24"/><c r="D6" s="24"/><c r="E6" s="24"/><c r="F6" s="24"/></row>
+    <row r="6" ht="12" customHeight="1"><c r="C6" s="24"/><c r="D6" s="24"/><c r="E6" s="24"/><c r="F6" s="24"/><c r="G6" s="24"/><c r="H6" s="24"/></row>
+    <row r="7" ht="12" customHeight="1"><c r="C7" s="24"/><c r="D7" s="24"/><c r="E7" s="24"/><c r="F7" s="24"/><c r="G7" s="24"/><c r="H7" s="24"/></row>
+    <row r="8" ht="12" customHeight="1"><c r="C8" s="24"/><c r="D8" s="24"/><c r="E8" s="24"/><c r="F8" s="24"/><c r="G8" s="24"/><c r="H8" s="24"/></row>
+    <row r="9" ht="12" customHeight="1"><c r="C9" s="24"/><c r="D9" s="24"/><c r="E9" s="24"/><c r="F9" s="24"/><c r="G9" s="24"/><c r="H9" s="24"/></row>
+    <row r="10" ht="12" customHeight="1"><c r="C10" s="24"/><c r="D10" s="24"/><c r="E10" s="24"/><c r="F10" s="24"/><c r="G10" s="24"/><c r="H10" s="24"/></row>
+    <row r="11" ht="12" customHeight="1"><c r="C11" s="24"/><c r="D11" s="24"/><c r="E11" s="24"/><c r="F11" s="24"/><c r="G11" s="24"/><c r="H11" s="24"/></row>
+    <row r="12" ht="12" customHeight="1"><c r="C12" s="24"/><c r="D12" s="24"/><c r="E12" s="24"/><c r="F12" s="24"/><c r="G12" s="24"/><c r="H12" s="24"/></row>
+    <row r="13" ht="12" customHeight="1"><c r="C13" s="24"/><c r="D13" s="24"/><c r="E13" s="24"/><c r="F13" s="24"/><c r="G13" s="24"/><c r="H13" s="24"/></row>
+    <row r="14" ht="12" customHeight="1"><c r="C14" s="24"/><c r="D14" s="24"/><c r="E14" s="24"/><c r="F14" s="24"/><c r="G14" s="24"/><c r="H14" s="24"/></row>
+    <row r="15" ht="12" customHeight="1"><c r="C15" s="24"/><c r="D15" s="24"/><c r="E15" s="24"/><c r="F15" s="24"/><c r="G15" s="24"/><c r="H15" s="24"/></row>
   </sheetData>
-  <autoFilter ref="C5:E5"/>
+  <autoFilter ref="D5:F5"/>
   <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
 </worksheet>

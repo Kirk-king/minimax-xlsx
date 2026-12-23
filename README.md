@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.1**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.2**。
 
-[下载 v1.1 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.1/minimax-xlsx-v1.1.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.2 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.2/minimax-xlsx-v1.2.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -24,7 +24,7 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 
 > $minimax-xlsx 生成一份订单毛利测算表。用 3 笔示例订单，分别列出订单号、收入、成本、毛利和毛利率。主表汇总结果，附表保留明细，用公式计算，添加返回主表和查看明细的链接。
 
-新建或明确要求统一格式时，主体默认从 C5 开始。第 3 行放导航，冻结顶部和左侧标识列。表外是灰色背景，主体四周留一圈白边。说明放在对应区块右侧。普通明细行继承默认行高，数据格使用极浅细框。局部修改已有文件时保留无关的内容和布局。
+新建或明确要求统一格式时，主体默认从 D5 开始。A、B 两列为灰底，C 列和第 4 行各留一道白边。主体右侧留 2 列白边，下方留 10 行白边。第 3 行从 D3 放导航，冻结顶部和左侧标识列。说明放在两列白边外的灰底，打印范围仅含主体。普通明细行继承默认行高，数据格使用极浅细框。局部修改已有文件时保留无关的内容和布局。
 
 | 标签 | 工作表类型 | 用途 |
 | --- | --- | --- |

@@ -39,7 +39,7 @@ python3 SKILL_DIR/scripts/style_audit.py output.xlsx --spec /tmp/work/output-spe
 ```
 
 The first command is optional: skip it when `notes` is absent or empty. Do not
-create empty comments/VML parts. Place necessary source/period context in the right margin; do not add notes for routine formats, simple formulas, or operation/
+create empty comments/VML parts. For standard layouts, place necessary source/period context in the gray area beyond both right margin columns; do not add notes for routine formats, simple formulas, or operation/
 validation records. Do not add an explanation sheet.
 
 Keep the structural/formula and actual Excel-open checks below. The notes helper

@@ -52,11 +52,13 @@ according to its purpose. Color is a role signal, not an assessment of performan
 
 ### 1.2 页面、导航和说明
 
-- 默认主体左上角 C5。第 1、2 行及 A、B 列保持无内容。A 列与顶部外围使用中性灰 `#E3E3E3`。B 列、第 4 行、主体最后一列右侧及末行下方留一圈无内容、无边框的白色过渡，四角相接。主体白底，外围包括说明区同一种灰。关闭视图网格线。用列默认样式覆盖到 XFD，在实际主体和白边显式写样式，包括空值。不要为填底色展开整张工作表。打印区域仅含主体。
-- 第 3 行按需放链接，优先 C3、D3，安排返回目录、所属主表、参数或本页说明。没有目标留空。内部跳转用 `<hyperlink ref="C3" location="'目录'!C5"/>` 并写清可读的链接文字。目录条目、说明区的返回入口可在对应位置。转义表名中的单引号和 XML 特殊字符。确保主要链接都在左上冻结交叉区，纵横滚动可见。
-- 同时冻结顶部和左侧关键标识列。单表明细冻结字段行，常用 E6（前四列、前五行）。多个区块字段不一致时只固定导航和总标题，避免滚动后上一区块的字段指向下一区块。依列宽、标识列数和可见空间调节。向右或向下滚动时仍能读到关键内容。
+- 主体左上角默认 D5，明细表头在第 5 行，记录从第 6 行开始。第 1、2 行和 A、B 两列始终留空，使用与外围相同的中性灰 `#E3E3E3`。主体白底，关闭视图网格线。
+- 主体左侧保留 C 列白边，上方保留第 4 行白边。主体末列右侧紧接 2 列白边，末行下方紧接 10 行白边。白边连续、可见、无内容、无边框，四角相接，上下白边横跨 C 列至右侧第 2 列白边。右侧第 3 列起及下方第 11 行起恢复灰底。说明和临时测算从右侧第 3 列起按需放置。
+- 例如主体为 `D5:H34`，左侧灰底为 A、B 列，白边为 `C4:J4`、`C5:C34`、`I5:J34` 和 `C35:J44`。K 列起和第 45 行起为灰底。采用灰色列默认样式覆盖到 XFD，仅在主体和白边显式写样式，包括空值。打印区域、数据范围、筛选和 Excel Table 均不含白边。增减记录后按实际末行重建底部 10 行白边，不能把留白算进记录数。
+- 第 3 行按需放链接，优先 D3、E3，安排返回目录、所属主表、参数或本页说明。没有目标留空。内部跳转用 `<hyperlink ref="D3" location="'目录'!D5"/>` 并写清可读的链接文字。目录条目、说明区的返回入口可在对应位置。转义表名中的单引号和 XML 特殊字符。确保主要链接都在左上冻结交叉区，纵横滚动可见。
+- 同时冻结顶部和左侧关键标识列。单表明细冻结字段行，常用 F6（前五列、前五行）。多个区块字段不一致时只固定导航和总标题，避免滚动后上一区块的字段指向下一区块。依列宽、标识列数和可见空间调节。向右或向下滚动时仍能读到关键内容。
 - 横排独立表之间留白色空列（参考宽度 5.5 字符），纵排独立表间留一个白色空行。字段、边框、筛选、表名各自止于该表边界。多表独立筛选用各自的 Excel Table。保留真实业务分组，去掉冗余空行和灰色分隔带。数据区域内包括空值、末列、折叠及隐藏块都需显式保留四边 `thin`、`#E6E8E9`，检查末行和末列。
-- 每段说明对齐相关区块或指标所在行，放在右侧白边之外的灰底，用正常 11 磅，长说明拆成短句分行，预留足够列宽。较远说明在顶部设跳转，右侧设返回。禁止小字脚注、主体内插说明行或集中注释页。原始逐笔备注仍保留在原字段。临时试算可放右侧，共用或影响主表的假设纳入参数，紧邻单项结果的输入可就地保留。单位进表头，普通批注默认零，必要的口径只解释一次，保留用户原有信息。
+- 每段说明对齐相关区块或指标所在行，放在右侧两列白边之外的灰底，用正常 11 磅，长说明拆成短句分行，预留足够列宽。较远说明在顶部设跳转，右侧设返回。禁止小字脚注、主体内插说明行或集中注释页。原始逐笔备注仍保留在原字段。临时试算可放右侧，共用或影响主表的假设纳入参数，紧邻单项结果的输入可就地保留。单位进表头，普通批注默认零，必要的口径只解释一次，保留用户原有信息。
 
 ### 1.3 行高与字体
 
@@ -68,7 +70,7 @@ according to its purpose. Color is a role signal, not an assessment of performan
 | 普通字段行、顶部导航 | 18 |
 | 目录记录 | 17 |
 | 合计、重点输入 | 16 |
-| 单独留白 | 12 |
+| 单独留白及底部 10 行白边 | 每行 12 |
 
 用 `<sheetFormatPr defaultRowHeight="14.2"/>`。普通数据行省略 `ht` 和 `customHeight`，避免为每行固定高度。指定字体或模板另有默认值时按实际默认行高。数据行禁止连续超短，禁止用压低行高模拟隐藏。先调列宽、简化标题或拆分右侧说明，禁止缩字、自动换行、过低缩放和截断。数值、日期、筛选按钮要完整可读。
 
@@ -76,7 +78,7 @@ according to its purpose. Color is a role signal, not an assessment of performan
 
 - Prefer an actual Excel Table for regular large, filterable or appendable source
   details. Give it a workbook-unique business name, e.g. `tbl_仓储明细`. Keep the
-  header at C5, disable banding and verify the table style does not override the
+  header at D5, disable banding and verify the table style does not override the
   worksheet palette. Verify table/filter range, relationship, content type and
   Excel rendering. Use structured references such as `tbl_仓储明细[订单量]` so
   downstream totals cover appended records; test append and recalculate.
@@ -88,7 +90,7 @@ according to its purpose. Color is a role signal, not an assessment of performan
 
 ### 1.4 Detail sheets
 
-- Start the single detail table at C5, with records from C6. Only the table belongs inside the body. Keep navigation and contextual explanations outside its white margin. Omit extra title, source and summary rows.
+- Start the single detail table at D5, with records from D6. Only the table belongs inside the body. Keep navigation and contextual explanations outside its white margin. Omit extra title, source and summary rows.
 
 - Put units directly in headers, such as `金额（元）` and `重量（kg）`.
 - Preserve original business remarks in a normal remarks field for filtering.
@@ -98,19 +100,19 @@ according to its purpose. Color is a role signal, not an assessment of performan
 
 ### 1.5 Report/model sheets
 
-Use C5 for a single concise business title when needed. Do not concatenate titles, dates, instructions or decorative text. For a single-cell report title use horizontal center and preserve the 15 pt title font and fill. For a title spanning multiple columns, use
+Use D5 for a single concise business title when needed. Do not concatenate titles, dates, instructions or decorative text. For a single-cell report title use horizontal center and preserve the 15 pt title font and fill. For a title spanning multiple columns, use
 `horizontal="centerContinuous"` across a single row of adjacent cells, with text
 only in the leftmost cell and the remaining cells empty. Apply the same alignment
 to each cell in the title range. Do not span a title across populated cells or use
 cross-column centering to emulate a vertical merge.
 
-For example, template style 13 centers a title across C5:E5:
+For example, template style 13 centers a title across D5:F5:
 
 ```xml
 <row r="5" ht="24" customHeight="1">
-  <c r="C5" s="13" t="inlineStr"><is><t>Quarterly Summary</t></is></c>
-  <c r="D5" s="13"/>
+  <c r="D5" s="13" t="inlineStr"><is><t>Quarterly Summary</t></is></c>
   <c r="E5" s="13"/>
+  <c r="F5" s="13"/>
 </row>
 ```
 
@@ -254,28 +256,28 @@ spec has no `notes` property (an empty `notes` object is also allowed).
   "sheets": [
     {
       "name": "主表 - 金额汇总", "layer": "主表", "kind": "report", "role": "summary",
-      "body_range": "C5:E7", "title_ranges": ["C5:E5"], "header_ranges": ["C6:E6"],
-      "data_ranges": ["C7:E7"], "navigation_ranges": ["C3"],
-      "cell_types": {"D7": "number", "E7": "percent"}
+      "body_range": "D5:F7", "title_ranges": ["D5:F5"], "header_ranges": ["D6:F6"],
+      "data_ranges": ["D7:F7"], "navigation_ranges": ["D3"],
+      "cell_types": {"E7": "number", "F7": "percent"}
     },
     {
       "name": "附表 - 订单明细", "layer": "附表", "kind": "detail",
-      "table_range": "C5:E7", "navigation_ranges": ["C3:D3"], "side_ranges": ["G5:H7"],
+      "table_range": "D5:F7", "navigation_ranges": ["D3:E3"], "side_ranges": ["I5:J7"],
       "columns": {
-        "C": {"type": "text", "header": "订单号"},
-        "D": {"type": "number", "header": "金额（元）"},
-        "E": {"type": "percent", "header": "及时率"}
+        "D": {"type": "text", "header": "订单号"},
+        "E": {"type": "number", "header": "金额（元）"},
+        "F": {"type": "percent", "header": "及时率"}
       }
     }
   ]
 }
 ```
 
-- 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。采用默认布局时检查 `summary.layout_sheets` 和工作表总数一致。旧 spec 可按原范围复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
-- `kind: detail` 仅用 `table_range` 定义主体，范围从 C5 表头至末行末列。没有记录时只含表头。`columns` 逐列覆盖，`header` 与实际文字完全一致，`type` 按业务定义。普通明细不用改成 report 来容纳导航或说明。
+- 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。采用默认布局时检查 `summary.layout_sheets` 和工作表总数一致。未声明层级的历史 spec 可按原范围复核类型和内容，带层级的旧布局用对应发布的脚本复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
+- `kind: detail` 仅用 `table_range` 定义主体，范围从 D5 表头至末行末列。没有记录时只含表头。`columns` 逐列覆盖，`header` 与实际文字完全一致，`type` 按业务定义。普通明细不用改成 report 来容纳导航或说明。
 - `kind: report` 用 `body_range` 声明完整主体，`title_ranges`、`header_ranges` 声明标题和字段。`data_ranges` 逐块写普通数据矩形，排除标题、表头、分隔、特殊合计。统一字段的报表也可加 `table_range` 和 `columns`，自动覆盖该表数据区。混合模型逐格写 `cell_types`。按业务结构确定数据范围，禁止从已画好的边框反推范围，以免漏检缺线的末列。覆盖每个数值和公式，处理 `number_formats_scope` 中的遗漏。
 - `role` 按页内样式设置。单表逐行测算和底层附表可同用 `kind: detail` 和 `role: detail`，各自保留测算和附表标签色。报表默认 `model`，按需设 `check` 或 `summary`，后者用 `key_total_ranges` 声明重点合计。
-- `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧白边外实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
+- `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧两列白边外的实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
 
 - `notes`: optional mapping from cell address to the exact necessary note text.
   Omit it or use `{}` by default. Include only notes that pass the necessity rule
@@ -287,7 +289,7 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 ### 4.1 Write notes only when needed
 
 For an ambiguous metric that cannot be fully explained in its header/data/formula,
-one optional header note could be `"notes": {"E5": "客户确认改约的订单，按改约后的约定时间判断是否及时。"}`.
+one optional header note could be `"notes": {"F5": "客户确认改约的订单，按改约后的约定时间判断是否及时。"}`.
 This is an example of an exception, not a default note to copy into every file.
 
 When the spec has no notes or all note mappings are empty, skip the notes helper
@@ -352,7 +354,7 @@ Pre-delivery checks:
   reports no `gridlines_visible` errors.
 - [ ] 复核可见业务表数、目录五项、命名编号、页签色、默认打开页和单选。逐个核对链接目标和返回路径。横向、纵向滚动后导航、标识列和字段仍匹配。
 - [ ] 检查实际内容的字号及 `shrinkToFit`，包括合计、长文本和隐藏列。
-- [ ] 复核 C5、白色过渡四角、统一灰底、主体打印范围。独立表之间留白，右侧说明与行对应。核对每区块四边框、末列、空值、隐藏块及筛选范围。
+- [ ] 复核 D5、A 和 B 两列灰底、左 1 列和上 1 行白边、右 2 列和下 10 行白边及其四角。检查白边外恢复灰底，打印范围只含主体。独立表之间留白，右侧说明与行对应。核对每区块四边框、末列、空值、隐藏块及筛选范围。
 - [ ] 核对普通数据行继承默认高度，无连续过矮数据行。实际打开检查字号、按钮、长字段和数字显示。静态审计仅覆盖声明区域，不能代替这些检查。
 
 - [ ] No notes were added by default. Any selected notes are necessary, match the

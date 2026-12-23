@@ -244,6 +244,16 @@ class Styles:
         return result
 
 
+# Frame coordinates are relative to the real body, including header-only sheets.
+BODY_START = (4, 5)
+LEFT_WHITE, TOP_WHITE, RIGHT_WHITE, BOTTOM_WHITE = 1, 1, 2, 10
+
+
+def _frame_bounds(body):
+    left, top, right, bottom = body
+    return left - LEFT_WHITE, top - TOP_WHITE, right + RIGHT_WHITE, bottom + BOTTOM_WHITE
+
+
 TAB_COLORS = {"目录": None, "主表": "526E63", "分表": "526E63", "填报": "456EA4", "参数": "456EA4",
               "测算": "938155", "校验": "938155", "附表": "999999", "口径": "999999"}
 
@@ -258,18 +268,24 @@ def _layout_spec(sheet):
         raise ValueError(f"{name}: detail body and data follow table_range")
     body = sheet.get("bounds") if detail else _range(sheet["body_range"]) if "body_range" in sheet else None
     sheet["body"] = body
-    if "layer" in sheet and (not body or body[:2] != (3, 5) or body[2] >= 16384 or body[3] >= 1048576):
-        raise ValueError(f"{name}: expected a C5 body with room for its white margin")
+    standard = "layer" in sheet
+    if standard:
+        if not body or body[:2] != BODY_START:
+            raise ValueError(f"{name}: standard body must start at D5")
+        _, _, last_col, last_row = _frame_bounds(body)
+        if last_col > 16384 or last_row > 1048576:
+            raise ValueError(f"{name}: reserve two columns right and ten rows below the body")
     for key in ("navigation_ranges", "side_ranges", "data_ranges"):
         vals = sheet.get(key, [])
         if not isinstance(vals, list) or (vals and not body):
             raise ValueError(f"{name}: {key} needs an array and defined body")
         sheet[key] = [_range(r) for r in vals]
+    first_nav = BODY_START[0] if standard else 3
     for a, b, c, d in sheet["navigation_ranges"]:
-        if b != 3 or d != 3 or a < 3 or body[1] < 5:
-            raise ValueError(f"{name}: navigation belongs in row 3 from C3")
+        if b != 3 or d != 3 or a < first_nav or body[1] < 5:
+            raise ValueError(f"{name}: navigation belongs in row 3 from {_col_name(first_nav)}3")
     for a, b, c, d in sheet["side_ranges"]:
-        if a <= body[2] + 1 or b < 5:
+        if a <= body[2] + (RIGHT_WHITE if standard else 1) or b < 5:
             raise ValueError(f"{name}: side content needs a clear right margin")
     if "layer" not in sheet:
         return
@@ -419,6 +435,7 @@ def _audit_layers(workbook, specs, issue):
 def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
     """Inspect actual cells, including blanks. Avoid expansion of whole-sheet defaults."""
     left, top, right, bottom = spec["body"]
+    x1, y1, x2, y2 = _frame_bounds(spec["body"])
     color = root.find(f"{NSP}sheetPr/{NSP}tabColor")
     expected = TAB_COLORS[spec["layer"]]
     if styles.color(color) != expected or (expected is None and color is not None):
@@ -432,14 +449,18 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
         if int(col.get("min")) != cursor or styles.effective(int(col.get("style", "0")))["fill"] != "E3E3E3":
             issue("gray_background", "Use uniform gray column defaults through XFD", name)
             break
-        cursor = int(col.get("max")) + 1
+        first, last = cursor, int(col.get("max"))
+        if (first < left or (first <= x2 and last > right)) and (
+                _truth(col.get("hidden")) or float(col.get("width", "1")) <= 0):
+            issue("hidden_margin", "Keep gray A:B and all white margin columns visible", name)
+        cursor = last + 1
     else:
         if cursor != 16385:
             issue("gray_background", "Exterior is missing gray column defaults", name)
     pane = root.find(f"{NSP}sheetViews/{NSP}sheetView/{NSP}pane")
     xs = int(float(pane.get("xSplit", "0"))) if pane is not None else 0
     ys = int(float(pane.get("ySplit", "0"))) if pane is not None else 0
-    if pane is None or pane.get("state") != "frozen" or xs < 3 or ys < (5 if spec["kind"] == "detail" else 3):
+    if pane is None or pane.get("state") != "frozen" or xs < left or ys < (5 if spec["kind"] == "detail" else 3):
         issue("frozen_pane", "Freeze navigation, key columns, and single-table detail header", name)
     rows = {int(r.get("r")): r for r in root.findall(f"{NSP}sheetData/{NSP}row")}
     links = {link.get("ref") for link in root.findall(f"{NSP}hyperlinks/{NSP}hyperlink")
@@ -453,7 +474,7 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
 
     def height(row, value):
         if row not in rows or abs(float(rows[row].get("ht", "0")) - value) > 0.01:
-            problem("role_height", f"Expected {value} pt", f"C{row}")
+            problem("role_height", f"Expected {value} pt", f"{_col_name(left)}{row}")
 
     height(3, 18)
     for block in spec["title_ranges"]:
@@ -461,17 +482,22 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
     if spec["kind"] == "detail":
         filtered = root.find(NSP + "autoFilter") is not None or root.find(NSP + "tableParts") is not None
         height(5, 19 if filtered else 18)
+    for y in range(bottom + 1, y2 + 1):
+        margin_row = rows.get(y)
+        if margin_row is not None and (_truth(margin_row.get("hidden")) or float(margin_row.get("ht", "14.2")) <= 0):
+            problem("hidden_margin", "All ten bottom margin rows must be visible", f"{_col_name(x1)}{y}")
     frame_count = 0
     for ref, cell in cells.items():
         x, y = _cell_position(ref)
         style = effective.get(ref, {})
         present = _has_content(cell, shared)
-        frame = (left-1 <= x <= right+1 and top-1 <= y <= bottom+1 and not _within(ref, spec["body"]))
+        in_body = left <= x <= right and top <= y <= bottom
+        frame = x1 <= x <= x2 and y1 <= y <= y2 and not in_body
         if frame:
             frame_count += 1
             if present or style.get("fill") not in ("none", "FFFFFF") or style.get("has_edge"):
                 problem("white_frame", "A blank white borderless cell is required", ref)
-        elif not _within(ref, spec["body"]):
+        elif not in_body:
             if style.get("fill") != "E3E3E3":
                 problem("exterior_fill", "Keep the exterior uniformly gray", ref)
             if present and not any(_within(ref, b) for b in spec["navigation_ranges"] + spec["side_ranges"]):
@@ -488,8 +514,10 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
             if not _has_content(cells.get(ref), shared) or (ref not in links and not re.match(
                     r"(?i)(?:_xlfn\.)?HYPERLINK\(", cells[ref].findtext(NSP + "f", ""))):
                 problem("missing_navigation_link", "Navigation requires a labeled hyperlink", ref)
-    if frame_count != 2 * (right-left+1 + bottom-top+1) + 4:
-        issue("missing_frame", "White perimeter incomplete", name)
+    # Count explicit cells in the outer rectangle minus the body, without expanding it.
+    expected_frame = (x2 - x1 + 1) * (y2 - y1 + 1) - (right - left + 1) * (bottom - top + 1)
+    if frame_count != expected_frame:
+        issue("missing_frame", f"Expected {expected_frame} white margin cells, found {frame_count}", name)
     if spec["kind"] == "report" and not spec["data_ranges"] and not spec.get("bounds"):
         issue("data_range_review", "Confirm there are no ordinary data blocks needing border checks", name, warning=True)
     for block in spec["data_ranges"]:
@@ -508,7 +536,7 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
     if spec["kind"] == "detail":
         for y, row in rows.items():
             if top < y <= bottom and ("ht" in row.attrib or _truth(row.get("customHeight"))):
-                problem("detail_height", "Let detail rows inherit the default height", f"C{y}")
+                problem("detail_height", "Let detail rows inherit the default height", f"{_col_name(left)}{y}")
 
 
 def audit(target, spec=None, *, allow_style_overrides=False):

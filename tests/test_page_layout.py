@@ -1,4 +1,4 @@
-"""Exercise the shipped skeleton as a real C5 detail table, including an empty field."""
+"""Exercise the shipped skeleton as a real D5 detail table, including an empty field."""
 import importlib.util
 from pathlib import Path
 import shutil
@@ -18,21 +18,22 @@ def example(target):
     path = target / "xl/worksheets/sheet1.xml"
     sheet = ET.parse(path)
     data = sheet.find(Q + "sheetData")
-    bottom = data[-1]
-    bottom.set("r", "8")
-    for c in bottom:
-        c.set("r", c.get("r")[0] + "8")
+    for row in list(data)[5:]:
+        y = int(row.get("r")) + 2
+        row.set("r", str(y))
+        for c in row:
+            c.set("r", c.get("r")[0] + str(y))
     for n in (6, 7):
         row = ET.Element(Q + "row", r=str(n))
         data.insert(n-1, row)
-        for col, style in zip("BCDEF", [24, 26, 26, 27, 24]):
+        for col, style in zip("CDEFGH", [24, 26, 26, 27, 24, 24]):
             c = ET.SubElement(row, Q + "c", r=f"{col}{n}", s=str(style))
-            if col == "C" or (col == "D" and n == 6):
+            if col == "D" or (col == "E" and n == 6):
                 c.set("t", "inlineStr")
-                ET.SubElement(ET.SubElement(c, Q + "is"), Q + "t").text = f"00{n}" if col == "C" else "仓储"
-            elif col == "E":
+                ET.SubElement(ET.SubElement(c, Q + "is"), Q + "t").text = f"00{n}" if col == "D" else "仓储"
+            elif col == "F":
                 ET.SubElement(c, Q + "v").text = str(n)
-    for row, ref, text in [(3, "C3", "查看说明"), (5, "G5", "金额"), (6, "G6", "合计"), (7, "G7", "返回")]:
+    for row, ref, text in [(3, "D3", "查看说明"), (5, "I5", "金额"), (7, "I7", "返回")]:
         c = ET.SubElement(data[row-1], Q + "c", r=ref, s="25" if row in (3, 7) else "23", t="inlineStr")
         ET.SubElement(ET.SubElement(c, Q + "is"), Q + "t").text = text
     styles_path = target / "xl/styles.xml"
@@ -43,21 +44,21 @@ def example(target):
     xfs.append(number_style)
     xfs.set("count", str(len(xfs)))
     styles.write(styles_path, encoding="utf-8", xml_declaration=True)
-    c = ET.SubElement(data[5], Q + "c", r="H6", s=str(len(xfs)-1))
-    ET.SubElement(c, Q + "f").text = "SUM(E6:E7)"
+    c = ET.SubElement(data[5], Q + "c", r="I6", s=str(len(xfs)-1))
+    ET.SubElement(c, Q + "f").text = "SUM(F6:F7)"
     ET.SubElement(c, Q + "v").text = "13"
-    sheet.find(Q + "autoFilter").set("ref", "C5:E7")
+    sheet.find(Q + "autoFilter").set("ref", "D5:F7")
     links = ET.Element(Q + "hyperlinks")
-    ET.SubElement(links, Q + "hyperlink", ref="C3", location="'Sheet1'!G5")
-    ET.SubElement(links, Q + "hyperlink", ref="G7", location="'Sheet1'!C5")
+    ET.SubElement(links, Q + "hyperlink", ref="D3", location="'Sheet1'!I5")
+    ET.SubElement(links, Q + "hyperlink", ref="I7", location="'Sheet1'!D5")
     sheet.getroot().insert(len(sheet.getroot())-1, links)
     sheet.write(path, encoding="utf-8", xml_declaration=True)
     wb = target / "xl/workbook.xml"
-    wb.write_text(wb.read_text(encoding="utf-8").replace("$E$5", "$E$7"), encoding="utf-8")
-    return {"sheets": [{"name": "Sheet1", "kind": "detail", "layer": "附表", "table_range": "C5:E7",
-                        "columns": {"C": {"type": "text", "header": "编号"}, "D": {"type": "text", "header": "项目"},
-                                    "E": {"type": "number", "header": "金额（元）"}},
-                        "navigation_ranges": ["C3"], "side_ranges": ["G5:H7"], "cell_types": {"H6": "number"}}]}
+    wb.write_text(wb.read_text(encoding="utf-8").replace("$F$5", "$F$7"), encoding="utf-8")
+    return {"sheets": [{"name": "Sheet1", "kind": "detail", "layer": "附表", "table_range": "D5:F7",
+                        "columns": {"D": {"type": "text", "header": "编号"}, "E": {"type": "text", "header": "项目"},
+                                    "F": {"type": "number", "header": "金额（元）"}},
+                        "navigation_ranges": ["D3"], "side_ranges": ["I5:I7"], "cell_types": {"I6": "number"}}]}
 
 
 class LayoutTests(unittest.TestCase):
@@ -79,9 +80,9 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(report["summary"]["layout_sheets"], 1)
 
     def test_last_field_and_unstyled_empty_cell(self):
-        self.sheet.find(f".//{Q}c[@r='E6']").set("s", "6")
+        self.sheet.find(f".//{Q}c[@r='F6']").set("s", "6")
         row = self.sheet.find(f".//{Q}row[@r='7']")
-        row.remove(row.find(f"{Q}c[@r='D7']"))
+        row.remove(row.find(f"{Q}c[@r='E7']"))
         self.assertTrue({"data_border", "missing_data_cell"} <= self.findings())
 
     def test_short_data_rows(self):
@@ -90,16 +91,61 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue({"detail_height", "short_data_row"} <= self.findings())
 
     def test_white_margin_and_exterior(self):
-        self.sheet.find(f".//{Q}c[@r='F6']").set("s", "23")
-        self.sheet.find(f".//{Q}col[@min='7']").set("style", "24")
+        self.sheet.find(f".//{Q}c[@r='G6']").set("s", "23")
+        self.sheet.find(f".//{Q}col[@min='9']").set("style", "24")
         self.assertTrue({"white_frame", "gray_background"} <= self.findings())
+
+    def test_gray_left_columns_and_double_right_margin(self):
+        row = self.sheet.find(f".//{Q}row[@r='5']")
+        row.insert(0, ET.Element(Q + "c", r="B5", s="24"))
+        row.find(f"{Q}c[@r='H5']").set("s", "23")
+        self.assertTrue({"exterior_fill", "white_frame"} <= self.findings())
+
+    def test_missing_tenth_row_corner(self):
+        row = self.sheet.find(f".//{Q}row[@r='17']")
+        row.remove(row.find(f"{Q}c[@r='H17']"))
+        self.assertIn("missing_frame", self.findings())
+
+    def test_bottom_margin_is_exactly_ten_rows(self):
+        data = self.sheet.find(Q + "sheetData")
+        ET.SubElement(ET.SubElement(data, Q + "row", r="18"), Q + "c", r="D18", s="24")
+        self.assertIn("exterior_fill", self.findings())
+
+    def test_no_data_or_lines_in_bottom_margin(self):
+        self.sheet.find(f".//{Q}c[@r='D11']").set("s", "26")
+        ET.SubElement(self.sheet.find(f".//{Q}c[@r='E12']"), Q + "v").text = "1"
+        self.assertIn("white_frame", self.findings())
+
+    def test_hidden_bottom_margin(self):
+        self.sheet.find(f".//{Q}row[@r='15']").set("hidden", "1")
+        self.assertIn("hidden_margin", self.findings())
+
+    def test_hidden_gray_column(self):
+        self.sheet.find(f".//{Q}col[@min='1']").set("hidden", "1")
+        self.assertIn("hidden_margin", self.findings())
+
+    def test_sidebar_cannot_occupy_second_white_column(self):
+        self.spec["sheets"][0]["side_ranges"] = ["H5:I7"]
+        self.assertIn("invalid_spec", self.findings())
+
+    def test_navigation_starts_after_left_margin(self):
+        self.spec["sheets"][0]["navigation_ranges"] = ["C3:D3"]
+        self.assertIn("invalid_spec", self.findings())
+
+    def test_frame_must_fit_in_excel(self):
+        for body in ("C5:E7", "D5:XFC7", "D5:F1048567"):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                audit._validate_spec({"sheets": [{"name": "汇总", "kind": "report", "layer": "主表",
+                                                  "body_range": body}]})
+        valid = {"name": "汇总", "kind": "report", "layer": "主表", "body_range": "D5:XFB1048566"}
+        self.assertIn("汇总", audit._validate_spec({"sheets": [valid]}))
 
     def test_sidebar_cannot_hide_untyped_formula(self):
         self.spec["sheets"][0].pop("cell_types")
         self.assertIn("side_type_uncovered", self.findings())
 
     def test_sidebar_cannot_be_extended_into_table(self):
-        self.spec["sheets"][0]["side_ranges"] = ["E5:H7"]
+        self.spec["sheets"][0]["side_ranges"] = ["F5:I7"]
         self.assertIn("invalid_spec", self.findings())
 
     def test_lost_links_and_panes(self):
@@ -112,7 +158,7 @@ class LayoutTests(unittest.TestCase):
         spec = self.spec["sheets"][0]
         spec.pop("table_range")
         spec.pop("columns")
-        spec.update(kind="report", body_range="C5:E7", data_ranges=["C6:D7", "E6:E7"])
+        spec.update(kind="report", body_range="D5:F7", data_ranges=["D6:E7", "F6:F7"])
         self.assertIn("invalid_spec", self.findings())
 
     def test_wrong_tab_color(self):

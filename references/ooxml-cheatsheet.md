@@ -148,7 +148,7 @@ are `0.00%`. See `format.md` for the template index table.
   `vertical="center"`. Use white or unfilled data cells with four thin #E6E8E9 borders and no banding.
 - Use `horizontal="centerContinuous"` for report title ranges, text only in the
   first cell and the remaining cells empty. Do not create `<mergeCells>`.
-- Detail body starts at C5 with data from C6. Follow `format.md` for layer, white margins, gray exterior, third-row navigation, right-side context and row heights. Inherit `defaultRowHeight="14.2"` for detail.
+- Detail body starts at D5 with data from D6. Follow `format.md` for layer, white margins, gray exterior, third-row navigation, right-side context and row heights. Inherit `defaultRowHeight="14.2"` for detail.
 - Default to zero notes; units go in headers and business remarks stay filterable
   fields. A necessary header interpretation may be written once per table through
   `xlsx_add_notes.py UNPACKED --spec SPEC.json`; skip it when `notes` is absent or
@@ -244,7 +244,7 @@ workbook whose `<sheetView>` does not set `showGridLines="0"`.
 Inside `<sheetView>`:
 ```xml
 <!-- New detail sheets: freeze navigation, fields and the first two identifiers -->
-<pane xSplit="4" ySplit="5" topLeftCell="E6" activePane="bottomRight" state="frozen"/>
+<pane xSplit="5" ySplit="5" topLeftCell="F6" activePane="bottomRight" state="frozen"/>
 
 <!-- Other views for existing templates: freeze only the top row -->
 <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>

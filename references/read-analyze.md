@@ -98,7 +98,7 @@ For an inline chat explanation, the following organization may be used when usef
 ### Additional Notes  — formula NaN, encoding issues, caveats
 ```
 
-For Excel deliverables, follow `format.md`, not the narrative layout above. Use C5 headers and C6 records for the detail body, with gray exterior, white margins, top navigation and nearby right-side explanations. Default to zero notes. Put units in headers and preserve business
+For Excel deliverables, follow `format.md`, not the narrative layout above. Use D5 headers and D6 records for the detail body, with gray exterior, white margins, top navigation and nearby right-side explanations. Default to zero notes. Put units in headers and preserve business
 remarks as a normal filterable field. Add a header note only for necessary
 interpretation that cannot be expressed through fields/data/formulas, once per
 table. Keep source and period by the relevant block. Include layer, layout ranges and field types in the

@@ -64,7 +64,7 @@ Before touching any file, internalize these rules:
 Define the full structure on paper before touching any XML:
 
 - Plan layers, four tab colors, directory threshold, opening tab and names using `format.md` section 1.1. Write `layer` for each sheet in the spec.
-- Plan the C5 body, white perimeter, gray exterior, frozen row 3 links, right-side notes, block spacing and print area. C5 holds detail headers and C6 begins data. Follow `format.md` sections 1.2–1.5 for heights and borders.
+- Plan the D5 body, two gray columns A:B, white column C, white row 4, two white columns on the right, ten white rows below, frozen links from D3, right-side notes, block spacing and print area. D5 holds detail headers and D6 begins data. Follow `format.md` sections 1.2–1.5 for heights and borders.
 
 - **String inventory**: collect all text labels you will need in sharedStrings
 - **Style choices**: each field's business type and format (number, percent,
@@ -291,7 +291,7 @@ schema order. Common order for generated sheets:
 <sheetFormatPr .../>
 <cols>...</cols>              <!-- optional; before sheetData -->
 <sheetData>...</sheetData>
-<autoFilter ref="C5:J104"/>   <!-- optional; after sheetData -->
+<autoFilter ref="D5:K104"/>   <!-- optional; after sheetData -->
 <pageMargins .../>
 <legacyDrawing r:id="..."/>  <!-- if notes exist; helper maintains this -->
 ```
@@ -336,19 +336,19 @@ Do not create `<mergeCells>`. Report titles use template style 13
 
 #### Body, borders and navigation
 
-Use the working skeleton at `templates/minimal_xlsx/xl/worksheets/sheet1.xml`. Replace the white bottom row with data, then recreate the white row after the final record. For example, inside a three-column detail body with E as the last column:
+Use the working skeleton at `templates/minimal_xlsx/xl/worksheets/sheet1.xml`. Move all ten bottom rows below the last record and update their row and cell addresses. With D:F as the detail table, keep A:B gray, C white, G:H white and I onward gray. Example record in row 6:
 
 ```xml
 <row r="6">
-  <c r="B6" s="24"/>
-  <c r="C6" s="26" t="inlineStr"><is><t>00001</t></is></c>
-  <c r="D6" s="26" t="inlineStr"><is><t>仓储</t></is></c>
-  <c r="E6" s="27"><v>125</v></c>
-  <c r="F6" s="24"/>
+  <c r="C6" s="24"/>
+  <c r="D6" s="26" t="inlineStr"><is><t>00001</t></is></c>
+  <c r="E6" s="26" t="inlineStr"><is><t>仓储</t></is></c>
+  <c r="F6" s="27"><v>125</v></c>
+  <c r="G6" s="24"/><c r="H6" s="24"/>
 </row>
 ```
 
-Leave `ht` and `customHeight` off ordinary records. Keep styled empty cells. Place real navigation labels in row 3 using style 25 and link them via `hyperlinks` after the filter. Extend `autoFilter` and the print area with the data. Keep row 4 and the outside edges white.
+Leave `ht` and `customHeight` off ordinary records. Keep styled empty cells. Place real navigation labels in row 3 using style 25 and link them via `hyperlinks` after the filter. Extend `autoFilter` and the print area with the data. Keep row 4 and the ten rows below the body white from C through H. Exclude all margins from filters, table ranges and print areas.
 
 ### Step 6 — Apply Styles
 
@@ -538,7 +538,7 @@ Run through this list before handing the file to the user:
 - [ ] `formula_check.py` reports 0 errors
 - [ ] `style_audit.py --spec ... --json` reports no unresolved errors/review items;
   read its coverage, including `number_formats_scope`
-- [ ] Detail headers start at C5 and records at C6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
+- [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
 - [ ] Titles/headers follow the worksheet-role palette in `format.md` and use bold black text (15 pt for titles, 11 pt for headers). They are horizontally centered; all effective cells
   are vertically centered; units are in headers and source remarks remain fields
 - [ ] Default output has no notes; any selected notes are necessary and match the
@@ -607,7 +607,7 @@ def col_number(s: str) -> int:
 
 ## Typical scenarios
 
-- 单表明细用主题命名，选附表灰色标签，按模板 C5 起表头，C6 起数据，只有存在跳转目标时才放链接。
+- 单表明细用主题命名，选附表灰色标签，按模板 D5 起表头，D6 起数据，只有存在跳转目标时才放链接。
 - 汇总与来源两表可用 `主表 - 金额汇总`、`附表 - 订单明细`，导航互链，主表聚合引用实际明细表列，例如 `SUM(tbl_订单明细[金额（元）])`。参照 `format.md` 第 4 节的完整 spec。
 - 多部门填报按实际需要使用目录、主表、分表、填报、参数和附表。只为独立目的拆页，核对每张填报页所属主表与返回链接。
 
