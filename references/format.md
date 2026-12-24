@@ -11,14 +11,14 @@ including local edits.
 | Item | Required behavior |
 |------|-------------------|
 | Font | Use `楷体` across all sheets, including body, headers, and totals. Default to 11 pt unless specified below or overridden by the user. |
-| Titles and headers | Black (`#000000`), bold and horizontally and vertically centered. Report title: 15 pt, centered across selection when spanning several columns. Field header: 11 pt. |
+| Titles and headers | Bold black (`#000000`). Align titles by purpose and body width (section 1.5). Center individual field headers at 11 pt. |
 | Vertical alignment | All effective cells are vertically centered, including headers, text, numbers, formulas, and totals. Apply this to default and appended styles as well. |
 | Table-role colors | Follow the fixed palette below. Explicit user style overrides take priority. |
 | Detail body | White or no fill with four thin `#E6E8E9` edges. Do not alternate row/column colors, add review-highlighting backgrounds, or introduce stripes through table styles or conditional formatting. |
 | Wrapping | No automatic wrapping unless requested. Use suitable column widths and row heights. |
 | Notes | Default to zero notes. Add only necessary header interpretation that cannot be expressed by the fields, units, data, or formulas; write each explanation once per table. Do not add explanatory rows or sheets. |
 | Gridlines | Hidden on every worksheet: `<sheetView showGridLines="0" .../>`, so Excel/WPS 视图 → 网格线 is unchecked. Applies to new, reformatted, and edited deliverables; keep gridlines visible only on an explicit user request. |
-| Merging | Do not create merged cells. Use horizontal cross-column centering for report titles when needed. |
+| Merging | Keep cells unmerged. Reserve cross-column centering for eligible page titles and grouped fields. |
 
 ### Worksheet-role palette
 
@@ -65,11 +65,11 @@ according to its purpose. Color is a role signal, not an assessment of performan
 | 行用途 | 行高（磅） |
 |---|---|
 | 普通明细、连续数据 | 继承工作表默认值，本机 Excel 楷体 11 磅实测 14.2 |
-| 主标题 | 24 |
-| 分区标题、带筛选按钮的字段行 | 19 |
+| 整页标题 | 24 |
+| 独立表名、带筛选按钮的字段行 | 19 |
 | 普通字段行、顶部导航 | 18 |
 | 目录记录 | 17 |
-| 合计、重点输入 | 16 |
+| 业务分组、合计、重点输入 | 16 |
 | 单独留白及底部 10 行白边 | 每行 12 |
 
 用 `<sheetFormatPr defaultRowHeight="14.2"/>`。普通数据行省略 `ht` 和 `customHeight`，避免为每行固定高度。指定字体或模板另有默认值时按实际默认行高。数据行禁止连续超短，禁止用压低行高模拟隐藏。先调列宽、简化标题或拆分右侧说明，禁止缩字、自动换行、过低缩放和截断。数值、日期、筛选按钮要完整可读。
@@ -98,21 +98,35 @@ according to its purpose. Color is a role signal, not an assessment of performan
   only when explicitly requested. Do not move a source remarks column into notes.
 - Put necessary source/period/scope information next to the relevant block on the right. Use dark gray for raw exports and blue only for editable assumptions.
 
-### 1.5 Report/model sheets
+### 1.5 标题层级及对齐边界
 
-Use D5 for a single concise business title when needed. Do not concatenate titles, dates, instructions or decorative text. For a single-cell report title use horizontal center and preserve the 15 pt title font and fill. For a title spanning multiple columns, use
-`horizontal="centerContinuous"` across a single row of adjacent cells, with text
-only in the leftmost cell and the remaining cells empty. Apply the same alignment
-to each cell in the title range. Do not span a title across populated cells or use
-cross-column centering to emulate a vertical merge.
+先判断名称描述的范围。同一页只有一个表格时，按用途保留一个名称即可。无需为凑层级重复页签名、添加标题或自动编号。说明、日期、单位分别放在对应位置。各级标题和字段均为黑色加粗，垂直居中。
 
-For example, template style 13 centers a title across D5:F5:
+| 用途与 `titles[].role` | 默认水平对齐与范围 | 字号 / 行高（磅） |
+|---|---|---|
+| 整页标题 `page` | 描述整张工作表，最多一个，起点 D5。目录、主表和分表在主体内居中，超宽时靠左。填报、参数、测算、校验、口径靠左。附表及 `kind: detail` 省略 | 15 / 24 |
+| 独立表名 `table` | 只描述一张表格，左对齐。即使位于主表、处在第 5 行或横向只有一张表，也从本表首列开始 | 12 / 19 |
+| 业务分组 `group` | 如“按服务类别汇总”，左对齐，从所属区块首列开始 | 11 / 16 |
+| 侧栏标题 `side` | 在两列白边之外的灰底说明区左对齐，不延伸进主体 | 11 / 沿用主体同行高度 |
+| 多级字段分类 `field_group` | 如“上半年”对应 1–6 月，仅在所属连续字段上方居中，可有多组。仅标一列时用普通字段表头 | 11 / 18 |
+| 普通字段表头 | 每格水平居中，仍通过 `header_ranges` 或 `columns` 声明 | 11 / 18，带筛选为 19 |
+
+- 超宽判断按 100% 缩放下主体的可见列宽估算。默认审计逐列取 XML 的 `width × 7` 四舍五入到整像素后相加，隐藏列、外围灰底、白边及右侧说明不计。合计不超过 1,200 像素时目录、主表和分表居中，超过时左对齐。字体和设备会影响实际宽度，接近边界时用 Excel 复核。明确指定的模板或对齐优先，局部编辑保留原样。
+- 页标题可统领多个区块，居中时仅占主体首行全宽。横排、纵排的独立表名、业务分组和上层字段分类分别止于所属区块，不跨其他表、间隔、白边或说明区。并排表名之间留一空列。左右区块同一行的标题行高取较大值，右侧说明不抬高明细行。
+- 左对齐用 `horizontal="left"`，文字写在首格，右边可预留连续的空白单元格让长标题自然延伸。不要用空格定位、强行加宽第一列、合并、缩字或换行。核对实际显示，避免截断或延伸至相邻区块。居中时单格用 `center`，多格对整段应用 `centerContinuous`，只有最左格写文字，其余格不写值或公式。
+
+例如整页标题在 D5:F5 居中，独立表名在 D6:F6 靠左。样式 24 用于白底空单元格。
 
 ```xml
 <row r="5" ht="24" customHeight="1">
-  <c r="D5" s="13" t="inlineStr"><is><t>Quarterly Summary</t></is></c>
+  <c r="D5" s="13" t="inlineStr"><is><t>季度汇总</t></is></c>
   <c r="E5" s="13"/>
   <c r="F5" s="13"/>
+</row>
+<row r="6" ht="19" customHeight="1">
+  <c r="D6" s="39" t="inlineStr"><is><t>订单收入</t></is></c>
+  <c r="E6" s="24"/>
+  <c r="F6" s="24"/>
 </row>
 ```
 
@@ -170,7 +184,7 @@ files; creating external links or assigning extra colors requires task scope.
 
 ## 3. Template Styles and Safe XML Operations
 
-### 3.1 Template index map (37 cellXfs entries, indices 0–36)
+### 3.1 Template index map (44 cellXfs entries, indices 0–43)
 
 | Index | Role | Font | Fill | Number format |
 |-------|------|------|------|---------------|
@@ -202,6 +216,11 @@ files; creating external links or assigning extra colors requires task scope.
 | 26–32 | 原始数据，四边浅框 | 深灰 | 白 | 依次为文本、数值、百分比、整数、日期、日期时间、年或序号 |
 | 33 / 34 | 计算结果，四边浅框 | 黑 | 白 | 数值 / 百分比 |
 | 35 / 36 | 直接引用，四边浅框 | 绿 | 白 | 数值 / 整数 |
+| 37 / 38 | 左对齐整页标题，灰 / 绿底线 | 黑色加粗，15 磅 | 无 | General |
+| 39 | 左对齐独立表名 | 黑色加粗，12 磅 | 无 | General |
+| 40 | 左对齐业务分组 | 黑色加粗，11 磅 | 无 | General |
+| 41 | 左对齐说明标题 | 黑色加粗，11 磅 | 灰 `#E3E3E3` | General |
+| 42 / 43 | 多级字段分类，灰 / 绿底线 | 黑色加粗，11 磅，`centerContinuous` | 无 | General |
 
 Every style above uses `vertical="center"`; no style enables automatic wrapping.
 Use a black centered header style for header years, not blue style 11. Ordinary
@@ -223,13 +242,13 @@ Do not mutate a shared style entry when its users fall outside the edit scope.
    otherwise append definitions. Built-in format IDs do not need declarations.
 3. Append the new `<xf>` with `applyAlignment="1"` and vertical centering;
    preserve intended protection/borders/number format and set horizontal
-   centering for headers or `centerContinuous` for report title ranges.
+   alignment by purpose as defined in section 1.5.
 4. Update collection `count` values and set each target cell's `s` to the new
    zero-based index. Ensure every referenced index exists.
 5. Preserve the reserved first two fills: `none` and `gray125`.
 
 Example: append a green general-number style, using the actual next `cellXfs`
-index (37 for the unchanged template):
+index (44 for the unchanged template):
 
 ```xml
 <xf numFmtId="164" fontId="3" fillId="5" borderId="5" applyBorder="1" xfId="0"
@@ -256,9 +275,13 @@ spec has no `notes` property (an empty `notes` object is also allowed).
   "sheets": [
     {
       "name": "主表 - 金额汇总", "layer": "主表", "kind": "report", "role": "summary",
-      "body_range": "D5:F7", "title_ranges": ["D5:F5"], "header_ranges": ["D6:F6"],
-      "data_ranges": ["D7:F7"], "navigation_ranges": ["D3"],
-      "cell_types": {"E7": "number", "F7": "percent"}
+      "body_range": "D5:F8",
+      "titles": [
+        {"role": "page", "range": "D5:F5", "align": "center"},
+        {"role": "table", "range": "D6:F6", "align": "left"}
+      ],
+      "header_ranges": ["D7:F7"], "data_ranges": ["D8:F8"], "navigation_ranges": ["D3"],
+      "cell_types": {"E8": "number", "F8": "percent"}
     },
     {
       "name": "附表 - 订单明细", "layer": "附表", "kind": "detail",
@@ -275,7 +298,8 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 
 - 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。采用默认布局时检查 `summary.layout_sheets` 和工作表总数一致。未声明层级的历史 spec 可按原范围复核类型和内容，带层级的旧布局用对应发布的脚本复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
 - `kind: detail` 仅用 `table_range` 定义主体，范围从 D5 表头至末行末列。没有记录时只含表头。`columns` 逐列覆盖，`header` 与实际文字完全一致，`type` 按业务定义。普通明细不用改成 report 来容纳导航或说明。
-- `kind: report` 用 `body_range` 声明完整主体，`title_ranges`、`header_ranges` 声明标题和字段。`data_ranges` 逐块写普通数据矩形，排除标题、表头、分隔、特殊合计。统一字段的报表也可加 `table_range` 和 `columns`，自动覆盖该表数据区。混合模型逐格写 `cell_types`。按业务结构确定数据范围，禁止从已画好的边框反推范围，以免漏检缺线的末列。覆盖每个数值和公式，处理 `number_formats_scope` 中的遗漏。
+- `kind: report` 用 `body_range` 声明完整主体，`header_ranges` 声明普通字段。`data_ranges` 逐块写普通数据矩形，排除标题、表头、分隔、特殊合计。统一字段的报表也可加 `table_range` 和 `columns`，自动覆盖该表数据区。混合模型逐格写 `cell_types`。按业务结构确定数据范围，禁止从已画好的边框反推范围，以免漏检缺线的末列。覆盖每个数值和公式，处理 `number_formats_scope` 中的遗漏。
+- 新建时用 `titles` 逐项列出第 1.5 节的用途、单行范围及 `left` 或 `center`。范围含为标题预留的空格，标题与普通表头、数据和合计分开声明。明细仅可声明 `side`，须在 `side_ranges` 内。无标题可省略。历史 `title_ranges` 保留原 15 磅居中检查，仅供复核，不与 `titles` 混用。指定样式例外可用 `--allow-style-overrides` 并按实际声明对齐，单独核验跳过的布局和样式。
 - `role` 按页内样式设置。单表逐行测算和底层附表可同用 `kind: detail` 和 `role: detail`，各自保留测算和附表标签色。报表默认 `model`，按需设 `check` 或 `summary`，后者用 `key_total_ranges` 声明重点合计。
 - `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧两列白边外的实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
 
@@ -342,14 +366,12 @@ Pre-delivery checks:
 - [ ] Every intended worksheet is represented in the spec; every detail column
   has a declared type and the table range covers the complete output; report
   numeric values/formulas are covered by `columns` or per-cell `cell_types`.
-- [ ] Titles/headers are black and horizontally centered; all effective cells
-  are vertically centered; no unintended automatic wrapping is present.
+- [ ] 核对 `titles_inspected` 与实际标题清单，确保新建时 `legacy_titles_inspected` 为 0。逐项检查第 1.5 节的范围、对齐、字号、行高及字段居中。全表垂直居中，无自动换行。
 - [ ] General numbers, percentages, explicit integers, dates, timestamps, years,
   ordinals, and identifiers use the respective formats and underlying types.
 - [ ] Detail records use white or no fill with no alternating banding or conditional
   background coloring. Header fills are pale and low saturation.
-- [ ] No new merged ranges exist; report titles use cross-column centering with
-  only the leftmost cell populated.
+- [ ] No new merged ranges exist. Only the first cell in a title span contains text. Check independent table names and gaps in both directions.
 - [ ] Every worksheet hides gridlines (`showGridLines="0"`); `ooxml_check.py`
   reports no `gridlines_visible` errors.
 - [ ] 复核可见业务表数、目录五项、命名编号、页签色、默认打开页和单选。逐个核对链接目标和返回路径。横向、纵向滚动后导航、标识列和字段仍匹配。
@@ -364,7 +386,7 @@ Pre-delivery checks:
 - [ ] Structure and formula checks are completed within their actual coverage;
   formulas requiring evaluated results are recalculated with an available engine.
 - [ ] Inspect a representative actual Excel open/render when available to verify
-  title centering, percentage display, body backgrounds, and any selected notes.
+  title placement and visibility, percentage display, body backgrounds, and any selected notes.
 
 Static checks do not prove business correctness or guarantee every Excel renderer
 behaves identically. State any unverified items without treating them as passed.

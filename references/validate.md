@@ -8,8 +8,9 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
 
 - **Output contract checks accompany formula checks.** For new workbooks and
   explicit formatting-unification tasks, follow `format.md` and run
-  `style_audit.py file.xlsx --spec output-spec.json --json`. Check black centered
-  headers/titles, global vertical centering, business field formats, detail-body
+  `style_audit.py file.xlsx --spec output-spec.json --json`. Check `titles_inspected`
+  against actual headings and verify role-specific alignment per `format.md` section 1.5.
+  Check centered field headers, global vertical centering, business field formats, detail-body
   backgrounds and no merges. Apply the `format.md` section 5 checklist. Review `layout_sheets`, D5 origin, gray A:B, white C and row 4, two right margin columns and ten bottom margin rows, heights, final-column borders, white margins, layer names, tab colors, frozen links, print areas and side notes. Verify links, scrolling and readability in Excel when available. Default to zero notes;
   check content/location only for selected necessary notes. Review repeated
   explanations or notes covering an entire data column; this is a review prompt,

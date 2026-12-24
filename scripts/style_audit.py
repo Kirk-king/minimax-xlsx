@@ -3,7 +3,7 @@
 """Read-only OOXML style audit for XLSX/XLSM or an unpacked package.
 
 --spec JSON checks typed formats, black centered headers, vertical centering,
-typed detail rows, optional layer-based layout checks, traditional notes, and center-across-selection titles. Every
+typed detail rows, optional layer-based layout checks, traditional notes, and role-based titles. Every
 worksheet must be listed. No field types are inferred from values/style slots.
 Without --spec, structural/font-role checks remain available. Exit codes:
 0 passed; 1 violation/load/spec error; 2 --spec requires review. Conditional
@@ -256,6 +256,95 @@ def _frame_bounds(body):
 
 TAB_COLORS = {"目录": None, "主表": "526E63", "分表": "526E63", "填报": "456EA4", "参数": "456EA4",
               "测算": "938155", "校验": "938155", "附表": "999999", "口径": "999999"}
+PAGE_CENTER_LAYERS = {"目录", "主表", "分表"}
+PAGE_WIDTH_LIMIT = 1200
+# Font size and row height in points. Side headings share their body's row.
+TITLE_METRICS = {"page": (15, 24), "table": (12, 19), "group": (11, 16),
+                 "field_group": (11, 18), "side": (11, None)}
+
+
+def _body_pixels(root, body):
+    """Estimate visible width at 96 dpi using 7 px per digit for the default template."""
+    fmt = root.find(NSP + "sheetFormatPr")
+    default = float(fmt.get("defaultColWidth", "9.14")) if fmt is not None else 9.14
+    width = 0
+    for col in root.findall(f"{NSP}cols/{NSP}col"):
+        start = max(body[0], int(col.get("min")))
+        end = min(body[2], int(col.get("max")))
+        if start <= end and not _truth(col.get("hidden")):
+            width += (end - start + 1) * int(float(col.get("width", default)) * 7 + 0.5)
+    return width
+
+
+def _title_alignment(root, sheet, role):
+    if role == "field_group":
+        return "center"
+    if (role == "page" and sheet["layer"] in PAGE_CENTER_LAYERS
+            and _body_pixels(root, sheet["body"]) <= PAGE_WIDTH_LIMIT):
+        return "center"
+    return "left"
+
+
+def _intersects(a, b):
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def _title_spec(sheet):
+    """Validate declared spans independently of the styles being audited."""
+    name, body = sheet["name"], sheet["body"]
+    titles = sheet.get("titles", [])
+    if not isinstance(titles, list) or (titles and ("layer" not in sheet or sheet["title_ranges"])):
+        raise ValueError(f"{name}: titles requires an array, layer and no legacy title_ranges")
+    blocks = sheet["header_ranges"] + sheet["data_ranges"]
+    if "bounds" in sheet:
+        blocks.append(sheet["bounds"])
+    occupied = blocks + sheet["key_total_ranges"]
+    # Adjacent header declarations can describe parts of the same table.
+    runs_by_row = {}
+    for x, y, z, _ in sorted(blocks):
+        runs = runs_by_row.setdefault(y, [])
+        if runs and x <= runs[-1][1] + 1:
+            runs[-1][1] = max(z, runs[-1][1])
+        else:
+            runs.append([x, z])
+    seen = []
+    page = False
+    for item in titles:
+        if not isinstance(item, dict) or set(item) != {"range", "role", "align"}:
+            raise ValueError(f"{name}: each title needs range, role and align")
+        role, align = item["role"], item["align"]
+        span = _range(item["range"])
+        a, b, c, d = span
+        if role not in TITLE_METRICS or align not in ("left", "center") or b != d:
+            raise ValueError(f"{name}: invalid title role, alignment or single-row range")
+        if any(_intersects(span, other) for other in occupied):
+            raise ValueError(f"{name}: title overlaps another title, field, data or total at {item['range']}")
+        if role == "side":
+            if not any(x <= a <= c <= z and y <= b <= w for x, y, z, w in sheet["side_ranges"]):
+                raise ValueError(f"{name}: side heading must be inside a side range")
+        elif sheet["kind"] == "detail" or not (body[0] <= a <= c <= body[2] and body[1] <= b <= body[3]):
+            raise ValueError(f"{name}: only report bodies allow internal titles")
+        if role == "page":
+            if page or (a, b) != body[:2] or sheet["layer"] == "附表":
+                raise ValueError(f"{name}: allow one page title at D5, omit on source sheets")
+            if align == "center" and c != body[2]:
+                raise ValueError(f"{name}: center a page title over the whole body only")
+            page = True
+        elif role in ("table", "group", "field_group"):
+            below = [box for box in blocks if box[1] > b and box[0] <= c and box[2] >= a]
+            if below:
+                row = min(box[1] for box in below)
+                if not any(x <= a <= c <= z and (role == "field_group" or a == x) for x, z in runs_by_row[row]):
+                    raise ValueError(f"{name}: title outside its block at {item['range']}")
+            elif blocks:
+                raise ValueError(f"{name}: title has no corresponding fields or data at {item['range']}")
+            if role == "table" and any(r == "table" and bounds[1] == b and
+                                       (bounds[2] + 1 == a or c + 1 == bounds[0])
+                                       for bounds, r, _ in seen):
+                raise ValueError(f"{name}: independent table names need a spacer")
+        occupied.append(span)
+        seen.append((span, role, align))
+    sheet["titles"] = seen
 
 
 def _layout_spec(sheet):
@@ -310,7 +399,7 @@ def _validate_spec(spec):
     by_name = {}
     for item in spec["sheets"]:
         if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
-                "navigation_ranges", "side_ranges", "data_ranges"}:
+                "navigation_ranges", "side_ranges", "data_ranges", "titles"}:
             raise ValueError("Unknown or malformed sheet spec fields")
         name = item.get("name")
         if not isinstance(name, str) or not name or name in by_name:
@@ -358,6 +447,7 @@ def _validate_spec(spec):
         if item["kind"] == "detail" and (item.get("title_ranges") or item.get("header_ranges")):
             raise ValueError(f"{name}: detail headers are defined only by table_range/columns")
         _layout_spec(normalized)
+        _title_spec(normalized)
         cell_types = item.get("cell_types", {})
         if not isinstance(cell_types, dict):
             raise ValueError(f"{name}: cell_types must map cells to types")
@@ -479,6 +569,17 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
     height(3, 18)
     for block in spec["title_ranges"]:
         height(block[1], 24 if block[1] == top else 19)
+    title_rows = {}
+    for span, role, align in spec["titles"]:
+        expected = _title_alignment(root, spec, role)
+        if align != expected:
+            problem("title_role_alignment", f"Expected {expected} for {role} on {spec['layer']}",
+                    f"{_col_name(span[0])}{span[1]}")
+        ht = TITLE_METRICS[role][1]
+        if ht is not None:
+            title_rows[span[1]] = max(ht, title_rows.get(span[1], 0))
+    for row, ht in title_rows.items():
+        height(row, ht)
     if spec["kind"] == "detail":
         filtered = root.find(NSP + "autoFilter") is not None or root.find(NSP + "tableParts") is not None
         height(5, 19 if filtered else 18)
@@ -568,6 +669,8 @@ def audit(target, spec=None, *, allow_style_overrides=False):
                 return _finish(results)
         layout = bool(specifications) and all("layer" in item for item in specifications.values()) and not allow_style_overrides
         results["summary"]["layout_sheets"] = 0
+        results["summary"]["titles_inspected"] = 0
+        results["summary"]["legacy_titles_inspected"] = 0
         if layout:
             _audit_layers(package.xml(workbook), specifications, issue)
         styles_part = _part_by_type(package, workbook, rels, "styles", "xl/styles.xml")
@@ -640,6 +743,8 @@ def audit(target, spec=None, *, allow_style_overrides=False):
                     _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
                     results["summary"]["layout_sheets"] += 1
                 _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue, allow_style_overrides)
+                results["summary"]["titles_inspected"] += len(sheet_spec["titles"])
+                results["summary"]["legacy_titles_inspected"] += len(sheet_spec["title_ranges"])
     except (OSError, KeyError, ValueError, TypeError, ET.ParseError, zipfile.BadZipFile) as exc:
         issue("package_error", str(exc))
     finally:
@@ -650,7 +755,7 @@ def audit(target, spec=None, *, allow_style_overrides=False):
 
 def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issue, allow_style_overrides):
     if root.find(f"{NSP}mergeCells/{NSP}mergeCell") is not None:
-        issue("merged_cells", "Generated workbooks must use center across selection instead of merges", name)
+        issue("merged_cells", "Generated workbooks must use unmerged cells", name)
     if any(elem.tag.split("}")[-1] in ("conditionalFormatting", "conditionalFormattings") for elem in root.iter()):
         issue("conditional_formatting_review", "Conditional formatting may override fonts/fills; static style coverage is incomplete", name, warning=True)
     relationships = package.relationships(part)
@@ -666,21 +771,24 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
             if info.get("name"):
                 issue("table_style_review", "Named table style may override header/body formatting; verify rendered appearance", name, warning=True)
 
-    def check_header(ref, title=False, spans=True):
+    def check_header(ref, role=None, wanted="center"):
         if ref not in effective:
             issue("header_cell_missing", "Header/title range requires an explicit styled cell", name, ref)
             return
         style = effective[ref]
         if style["font_color"] != "000000" or any(color != "000000" for color in style["rich_colors"]):
             issue("header_font_not_black", "Title/header font must be black", name, ref)
-        wanted = "centerContinuous" if title and spans else "center"
         if style["alignment"].get("horizontal") != wanted:
-            issue("title_not_center_continuous" if title else "header_not_centered", f"Horizontal alignment must be {wanted}", name, ref)
+            code = {"centerContinuous": "title_not_center_continuous", "left": "title_not_left",
+                    "center": "title_not_centered" if role else "header_not_centered"}[wanted]
+            issue(code, f"Horizontal alignment must be {wanted}", name, ref)
         if not allow_style_overrides:
-            expected_size = 15 if title else 11
+            expected_size = TITLE_METRICS[role][0] if role else 11
             if not style["font_bold"] or style["font_size"] != expected_size:
                 issue("header_font_weight_or_size", f"Expected bold {expected_size} pt", name, ref)
             fills = ("F0EFEC",) if spec["role"] == "detail" else ("none", "FFFFFF")
+            if role == "side":
+                fills = ("E3E3E3",)
             if style["fill"] not in fills:
                 issue("header_fill_not_default", f"Expected {fills} for {spec['role']} title/header", name, ref)
         if not _header_fill_allowed(style["fill"]):
@@ -739,14 +847,26 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
     for header_range in spec["header_ranges"]:
         for ref in _refs(header_range):
             check_header(ref)
-    for title_range in spec["title_ranges"]:
+    # Historical title_ranges retain their original 15 pt centered rendering.
+    titles = spec["titles"] + [(span, "page", "center") for span in spec["title_ranges"]]
+    centered = set()
+    for title_range, role, align in titles:
         left = f"{_col_name(title_range[0])}{title_range[1]}"
+        wanted = "centerContinuous" if align == "center" and title_range[0] != title_range[2] else align
         for ref in _refs(title_range):
-            check_header(ref, title=True, spans=title_range[0] != title_range[2])
+            if ref == left or align == "center":
+                check_header(ref, role, wanted)
+            if wanted == "centerContinuous" and not spec["title_ranges"]:
+                centered.add(ref)
             if ref != left and _has_content(cells.get(ref), shared):
-                issue("title_extra_content", "Only the leftmost cell may contain the cross-column title", name, ref)
+                issue("title_extra_content", "Keep the reserved cells to the right of the title empty", name, ref)
         if not _has_content(cells.get(left), shared):
-            issue("title_missing", "Cross-column title must be stored in the leftmost cell", name, left)
+            issue("title_missing", "Title must be stored in the leftmost cell", name, left)
+    if "layer" in spec and not allow_style_overrides and not spec["title_ranges"]:
+        for ref, style in effective.items():
+            if style["alignment"].get("horizontal") == "centerContinuous" and ref not in centered:
+                issue("undeclared_center_span", "Cross-column centering outside a declared title or field group", name, ref)
+                break
     notes = {}
     for rel in relationships.values():
         if rel.get("Type", "").endswith("/comments"):

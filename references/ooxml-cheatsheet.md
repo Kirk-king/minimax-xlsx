@@ -146,8 +146,9 @@ are `0.00%`. See `format.md` for the template index table.
 
 - New/unified headers: black, `horizontal="center"`; all effective cells:
   `vertical="center"`. Use white or unfilled data cells with four thin #E6E8E9 borders and no banding.
-- Use `horizontal="centerContinuous"` for report title ranges, text only in the
-  first cell and the remaining cells empty. Do not create `<mergeCells>`.
+- Use `horizontal="left"` for table names, groups, side headings and left-aligned page titles.
+  Use `horizontal="centerContinuous"` across eligible page titles and grouped field spans only
+  (`format.md` section 1.5). Write text in the first cell only. Do not create `<mergeCells>`.
 - Detail body starts at D5 with data from D6. Follow `format.md` for layer, white margins, gray exterior, third-row navigation, right-side context and row heights. Inherit `defaultRowHeight="14.2"` for detail.
 - Default to zero notes; units go in headers and business remarks stay filterable
   fields. A necessary header interpretation may be written once per table through

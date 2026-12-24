@@ -19,9 +19,9 @@ Do NOT use this path for creating a brand-new workbook from scratch. For that, s
 
 **Formatting scope**: A local data/formula edit preserves unrelated existing styles,
 merges, titles, and layout. When the user explicitly requests formatting to be
-unified, apply `format.md`: black centered headers/titles, vertical centering,
+unified, apply the title hierarchy and scope in `format.md` section 1.5, centered field headers, vertical centering,
 type-specific formats, white or unfilled detail data with four pale borders, zero new notes by default,
-and cross-column centering. For explicit redesigns, plan old and new coordinates before moving anything. Apply `format.md` sections 1 and 4. Keep the user’s template when specified. Align notes beside their blocks, retain original remarks as fields and preserve the values of moved cells. Update all affected formulas (including absolute and shared references), defined names, validation, filters, tables, conditional formatting, links, chart sources, drawing anchors, print areas and panes. Recalculate and compare records, key results and links with the original. Do not rename or move unrelated sheets during a local edit.
+and unmerged title ranges. For explicit redesigns, plan old and new coordinates before moving anything. Apply `format.md` sections 1 and 4. Keep the user’s template when specified. Align notes beside their blocks, retain original remarks as fields and preserve the values of moved cells. Update all affected formulas (including absolute and shared references), defined names, validation, filters, tables, conditional formatting, links, chart sources, drawing anchors, print areas and panes. Recalculate and compare records, key results and links with the original. Do not rename or move unrelated sheets during a local edit.
 
 Do not automatically clean up existing notes. Inspect nonempty existing merge
 ranges before converting; never discard contents to remove a merge.

@@ -3,7 +3,7 @@ name: minimax-xlsx
 description: 用于实际 Excel 或电子表格文件的读取、分析、生成、编辑、修复和验收，包括 XLSX、XLSM、CSV 和 TSV。仅讨论公式或在对话中展示 Markdown 表格时无需加载。
 license: MIT
 metadata:
-  version: "1.2"
+  version: "1.3"
   category: productivity
   sources:
     - ECMA-376 Office Open XML File Formats
@@ -20,8 +20,10 @@ Match the requested operation. Read-only questions need no output file. For CSV/
 
 - 目录无色，主表/分表绿，填报/参数蓝，测算/校验灰金，附表/口径灰。同类多张用阿拉伯数字，如 `分表1 - 账单与毛利核对`，单张省略序号。可见业务表达到 6 张默认加目录。
 - 主体从 D5 开始，明细 D5 表头、D6 起记录。左侧 A、B 两列灰底，C 列和第 4 行为白边。主体右侧留 2 列白边，下方留 10 行白边，外围统一灰。第 3 行从 D3 放冻结导航，保留左侧标识列。说明放在右侧两列白边之外的灰底，保留逐笔备注字段。默认零批注。
-- 数据格四边极浅细框，独立表各自收口，白色空列或单行隔开。楷体 11 磅，明细行继承工作表默认行高（本机 14.2 磅），禁止连续超短数据行。主标题 15 磅、字段 11 磅，均黑色加粗居中，跨列用 `centerContinuous`。全表垂直居中，无合并、自动换行或缩字。
-- 每张表在临时 spec 写 `layer`，明细列逐列列出，报表写 `body_range` 和 `data_ranges`，导航和右侧辅助范围按需声明。验收时检查 `layout_sheets` 覆盖与实表一致，逐项复核 `format.md` 第 5 节。
+- 数据格四边极浅细框，独立表各自收口，白色空列或单行隔开。楷体 11 磅，明细行继承工作表默认行高（本机 14.2 磅），禁止连续超短数据行。全表垂直居中，无合并、自动换行或缩字。
+- 标题按用途对齐，见 `references/format.md` 第 1.5 节。每页最多一个 15 磅整页标题。目录、主表和分表默认居中，主体可见宽度超过 1,200 像素时左对齐。填报、参数、测算、校验、口径左对齐。附表和单表明细省略整页标题。
+- 独立表名 12 磅、业务分组和右侧说明标题 11 磅，各从自己的左边界开始。字段表头 11 磅单元格居中，多级表头的上层分类可在所属字段内居中。标题和字段均黑色加粗，仅需跨列居中时用 `centerContinuous`。
+- 每张表在临时 spec 写 `layer`，明细列逐列列出，报表写 `body_range` 和 `data_ranges`，按 `titles` 逐项声明标题用途、范围和对齐。导航和右侧辅助范围按需声明。验收时核对 `layout_sheets`、`titles_inspected` 和实际清单，逐项复核 `format.md` 第 5 节。
 
 - General numbers: `#,##0.00`; percentages: `0.00%`; explicit integers: `#,##0`;
   years/ordinals: `0`; dates: `yyyy-mm-dd`; timestamps: `yyyy-mm-dd hh:mm:ss`;
@@ -184,7 +186,7 @@ Headers/titles are black. Aggregation and arithmetic remain black even when thei
 5. **Validate before delivery**: Run `ooxml_check.py`, `formula_check.py`, and, for new/unified outputs, `style_audit.py --spec ... --json`. A zero exit only confirms the checks actually performed; it does not prove business/formula correctness. Review coverage and warnings. For new workbooks, use `ooxml_check.py --strict-fonts` when enforcing the default `楷体` font rule.
 6. **Default font for new files**: Use `楷体` as the workbook default font unless the user explicitly specifies otherwise
 7. **No automatic cell wrapping by default**: Do NOT set `wrap_text=True` / `wrapText="1"` for generated spreadsheets unless the user explicitly asks for in-cell wrapping. Prefer suitable column widths and row heights instead. Before delivery, inspect generated files and confirm ordinary non-empty cells do not have automatic wrapping enabled.
-8. **Alignment and layout**: Headers use horizontal center, report titles use cross-column center, and all effective cells use vertical center. New/unified outputs use no merged ranges. Keep detail records together inside the body. Default to zero notes; add only necessary header interpretation, keep units in headers and business remarks in fields. Local edits preserve unrelated existing layout and notes.
+8. **Alignment and layout**: Center field headers, align titles by purpose (section 1.5 of `format.md`) and center all effective cells vertically. New/unified outputs use no merged ranges. Keep detail records together inside the body. Default to zero notes; add only necessary header interpretation, keep units in headers and business remarks in fields. Local edits preserve unrelated existing layout and notes.
 9. **Single selected sheet**: After adding or reordering sheets, set the intended sheet's `tabSelected="1"`, clear `tabSelected` from all other worksheets for that workbook view, and set `workbookView activeTab` to its zero-based position. Grouped selections can make edits apply to multiple sheets. `ooxml_check.py` rejects multiple selections and active-tab mismatches.
 10. **Gridlines off**: Every delivered workbook hides gridlines on all worksheets (`<sheetView showGridLines="0">`; Excel/WPS 视图 → 网格线 unchecked). Run `xlsx_hide_gridlines.py` before packing; `ooxml_check.py` and `xlsx_pack.py` reject workbooks that leave gridlines visible. Keep gridlines only on an explicit user request (`--allow-gridlines`).
 

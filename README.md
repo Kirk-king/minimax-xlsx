@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.2**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.3**。
 
-[下载 v1.2 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.2/minimax-xlsx-v1.2.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.3 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.3/minimax-xlsx-v1.3.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -35,6 +35,20 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 | 灰色 | 附表、口径 | 来源记录与共用定义 |
 
 每种类型单独编号，例如 `分表1 - 区域毛利`、`分表2 - 产品毛利`。同类只有一张时省略序号，例如 `主表 - 经营汇总`。
+
+## 标题对齐
+
+每张工作表最多放一个整页标题。目录、主表和分表默认居中，主体可见宽度估算超过 1,200 像素时改为左对齐。填报、参数、测算、校验和口径页的整页标题左对齐。附表和单表明细直接从字段行开始。
+
+| 用途 | 对齐 | 字号 / 行高（磅） |
+| --- | --- | --- |
+| 整页标题 | 按工作表类型和主体宽度确定 | 15 / 24 |
+| 独立表名 | 从各自表格的首列左对齐 | 12 / 19 |
+| 业务分组 | 从所属区块的首列左对齐 | 11 / 16 |
+| 右侧说明标题 | 在灰底说明区左对齐 | 11 / 随正文同行 |
+| 字段表头 | 单元格居中，上层分类可在所属字段内居中 | 11 / 18，带筛选时 19 |
+
+例如，主表的“年度订单汇总”可以跨主体居中，下方并排的“订单收入”和“订单成本与毛利”各自靠左。标题不合并单元格。具体范围和校验示例见[格式说明第 1.5、4 节](references/format.md)。
 
 ## 文件与验证
 

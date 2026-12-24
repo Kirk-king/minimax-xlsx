@@ -32,12 +32,12 @@ Before touching any file, internalize these rules:
    workbook save unless the user's task or applicable project rules select a
    library-based workflow.
 
-3. **Style and output contract**: Apply `format.md`. Titles/headers follow the worksheet-role palette in `format.md` and use bold black text (15 pt for titles, 11 pt for headers). They are
-   horizontally centered; every effective cell is vertically centered. Detail
+3. **Style and output contract**: Apply `format.md` section 1.5. Center ordinary field headers, left-align table names and business groups, and choose page alignment by layer and visible body width.
+   Every effective cell is vertically centered. Detail
    body cells have four pale borders, white or no fill and no stripes. Use field-specific numeric formats and
    zero notes by default. Put units in headers and business remarks in a normal
-   field; add only necessary header interpretation. Use cross-column centering
-   instead of merges. Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
+   field; add only necessary header interpretation. Keep cells unmerged.
+   Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
 
 4. **Validate before delivery**: Run `ooxml_check.py`,
    `style_audit.py --spec ... --json`, and `formula_check.py`, and resolve errors
@@ -307,8 +307,10 @@ is complete, run `xlsx_hide_gridlines.py <unpacked_dir>` before packing —
 visible. Gridlines stay visible only on an explicit user request
 (`--allow-gridlines`).
 
-Do not create `<mergeCells>`. Report titles use template style 13
-(`centerContinuous`) across one row; only the first cell contains text.
+Do not create `<mergeCells>`. Declare the role, range and alignment of each heading in `titles`.
+Use styles 13/20 for centered page spans, 37/38 for left-aligned page titles,
+39–41 for table, group and side headings and 42/43 for grouped field spans.
+Only the first cell contains text. For centered spans style the entire range.
 
 #### Cell XML Anatomy
 
@@ -352,7 +354,7 @@ Leave `ht` and `customHeight` off ordinary records. Keep styled empty cells. Pla
 
 ### Step 6 — Apply Styles
 
-Use `format.md` section 3.1 for all 37 slots. Use 23–25 for the exterior, white margin and links, 26–32 for typed raw data, 33–34 for calculations and 35–36 for direct references. Clone these bordered slots with the correct font and field format for other data cells. Styles 18–22 are reserved for role headers, summary titles and totals. Adjust the next index to the actual XML.
+Use `format.md` section 3.1 for all 44 slots. Use 23–25 for the exterior, white margin and links, 26–32 for typed raw data, 33–34 for calculations and 35–36 for direct references. Clone these bordered slots with the correct font and field format for other data cells. Styles 18–22 are reserved for role headers, summary titles and totals. Adjust the next index to the actual XML.
 
 The following reference snippets illustrate cell syntax in isolation. Translate coordinates to the actual body and use bordered variants in data rectangles.
 
@@ -539,7 +541,7 @@ Run through this list before handing the file to the user:
 - [ ] `style_audit.py --spec ... --json` reports no unresolved errors/review items;
   read its coverage, including `number_formats_scope`
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
-- [ ] Titles/headers follow the worksheet-role palette in `format.md` and use bold black text (15 pt for titles, 11 pt for headers). They are horizontally centered; all effective cells
+- [ ] Verify `titles_inspected` against the actual headings, check title placement per `format.md` section 1.5 and center ordinary field headers. All effective cells
   are vertically centered; units are in headers and source remarks remain fields
 - [ ] Default output has no notes; any selected notes are necessary and match the
   spec. Review duplicate explanations or data-column-wide notes without automatic
@@ -618,7 +620,7 @@ def col_number(s: str) -> int:
 - Do NOT hardcode any calculated value — use `<f>` formulas for every derived number
 - Do NOT deliver without structural, formula, and spec-driven style checks
 - Do NOT add merged titles, colored detail-body fills/stripes, or explanation rows;
-  use cross-column report titles and default to zero notes
+  respect each title's block boundaries and default to zero notes
 - Do NOT put `<autoFilter>` before `<sheetData>` in worksheet XML
 - Do NOT generate Chinese labels from Python code piped through PowerShell/stdin
 - Do NOT deliver a workbook with `??` font names or mojibake text

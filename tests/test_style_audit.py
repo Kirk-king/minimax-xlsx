@@ -109,6 +109,8 @@ class StyleAuditTests(unittest.TestCase):
         code, result = self.audit()
         self.assertEqual(code, 0, result)
         self.assertEqual(result["summary"].get("sheets_inspected"), 2)
+        self.assertEqual(result["summary"]["legacy_titles_inspected"], 1)
+        self.assertEqual(result["summary"]["titles_inspected"], 0)
         self.assertEqual(result["warnings"], [])
 
     def test_zero_notes_is_a_complete_valid_output(self):

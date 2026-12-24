@@ -4,7 +4,7 @@
      5/6: number; 7/8: percent; 9/10: explicit integer; 11/17: year/index.
      12: assumption without fill; 14: date; 15: datetime; 16: identifier text.
      All styles center vertically. Styles 23–25 are gray, white margin and navigation. Styles 26–36 have four thin edges.
-     Append custom styles for explicit exceptions. -->
+     37–38: left page titles, 39: table, 40: group, 41: sidebar, 42–43: grouped field headers. -->
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <numFmts count="6">
     <numFmt numFmtId="164" formatCode="#,##0.00"/>
@@ -14,7 +14,7 @@
     <numFmt numFmtId="168" formatCode="yyyy-mm-dd"/>
     <numFmt numFmtId="169" formatCode="yyyy-mm-dd hh:mm:ss"/>
   </numFmts>
-  <fonts count="8">
+  <fonts count="9">
     <font><sz val="11"/><color rgb="FF000000"/><name val="楷体"/></font>
     <font><sz val="11"/><color rgb="FF0000FF"/><name val="楷体"/></font>
     <font><sz val="11"/><color rgb="FF000000"/><name val="楷体"/></font>
@@ -23,6 +23,7 @@
     <font><b/><sz val="15"/><color rgb="FF000000"/><name val="楷体"/></font>
     <font><sz val="11"/><color rgb="FF404040"/><name val="楷体"/></font>
     <font><u/><sz val="11"/><color rgb="FF345C86"/><name val="楷体"/></font>
+    <font><b/><sz val="12"/><color rgb="FF000000"/><name val="楷体"/></font>
   </fonts>
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
@@ -43,7 +44,7 @@
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="center"/></xf>
   </cellStyleXfs>
-  <cellXfs count="37">
+  <cellXfs count="44">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
@@ -81,6 +82,13 @@
     <xf numFmtId="165" fontId="0" fillId="5" borderId="5" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="164" fontId="3" fillId="5" borderId="5" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
     <xf numFmtId="167" fontId="3" fillId="5" borderId="5" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="0" borderId="2" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="0" borderId="3" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="2" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="centerContinuous" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="3" xfId="0" applyFont="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="centerContinuous" vertical="center"/></xf>
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>
