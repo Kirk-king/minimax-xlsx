@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Header-only detail scaffold. Replace fields, tab color, bounds and print area.
+     Match field headers to the sheet layer: 目录 18, 主表/分表 44, 填报/参数 45,
+     测算/校验 46, 附表/口径 47. The default here is 附表.
      A:B gray. White margins: C, row 4, two columns right and ten rows below.
      Add links in row 3 when needed. Records start at D6, inherit default row height,
      and use the bordered style for every cell, including empty fields. -->
@@ -29,9 +31,9 @@
     <row r="4" ht="12" customHeight="1"><c r="C4" s="24"/><c r="D4" s="24"/><c r="E4" s="24"/><c r="F4" s="24"/><c r="G4" s="24"/><c r="H4" s="24"/></row>
     <row r="5" ht="19" customHeight="1">
       <c r="C5" s="24"/>
-      <c r="D5" s="4" t="inlineStr"><is><t>编号</t></is></c>
-      <c r="E5" s="4" t="inlineStr"><is><t>项目</t></is></c>
-      <c r="F5" s="4" t="inlineStr"><is><t>金额（元）</t></is></c>
+      <c r="D5" s="47" t="inlineStr"><is><t>编号</t></is></c>
+      <c r="E5" s="47" t="inlineStr"><is><t>项目</t></is></c>
+      <c r="F5" s="47" t="inlineStr"><is><t>金额（元）</t></is></c>
       <c r="G5" s="24"/><c r="H5" s="24"/>
     </row>
     <row r="6" ht="12" customHeight="1"><c r="C6" s="24"/><c r="D6" s="24"/><c r="E6" s="24"/><c r="F6" s="24"/><c r="G6" s="24"/><c r="H6" s="24"/></row>

@@ -3,8 +3,9 @@
 """Read-only OOXML style audit for XLSX/XLSM or an unpacked package.
 
 --spec JSON checks typed formats, black centered headers, vertical centering,
-typed detail rows, optional layer-based layout checks, traditional notes, and role-based titles. Every
+typed detail rows, layer palettes and layout, traditional notes, and role-based titles. Every
 worksheet must be listed. No field types are inferred from values/style slots.
+Use --strict-delivery with --spec for a new or restyled workbook.
 Without --spec, structural/font-role checks remain available. Exit codes:
 0 passed; 1 violation/load/spec error; 2 --spec requires review. Conditional
 formatting and unresolved table styling require rendered appearance review.
@@ -241,6 +242,9 @@ class Styles:
             edge is not None and edge.get("style") == "thin" and self.color(edge.find(NSP + "color")) == "E6E8E9"
             for edge in edges)
         result["has_edge"] = any(edge is not None and edge.get("style") not in (None, "none") for edge in edges)
+        for side in ("top", "bottom"):
+            edge = border.find(NSP + side) if border is not None else None
+            result[side] = (edge.get("style"), self.color(edge.find(NSP + "color"))) if edge is not None else None
         return result
 
 
@@ -254,8 +258,18 @@ def _frame_bounds(body):
     return left - LEFT_WHITE, top - TOP_WHITE, right + RIGHT_WHITE, bottom + BOTTOM_WHITE
 
 
-TAB_COLORS = {"目录": None, "主表": "526E63", "分表": "526E63", "填报": "456EA4", "参数": "456EA4",
-              "测算": "938155", "校验": "938155", "附表": "999999", "口径": "999999"}
+# Tab, field/total fill and rule. Structure and role never select the palette.
+PALETTES = {
+    layer: (tab, fill, rule)
+    for layers, tab, fill, rule in (
+        (("目录",), None, "FFFFFF", "A6A6A6"),
+        (("主表", "分表"), "526E63", "EEF2EF", "526E63"),
+        (("填报", "参数"), "456EA4", "EDF2F7", "456EA4"),
+        (("测算", "校验"), "938155", "F5F2E9", "938155"),
+        (("附表", "口径"), "999999", "F0EFEC", "B8B4AD"),
+    ) for layer in layers
+}
+TAB_COLORS = {layer: colors[0] for layer, colors in PALETTES.items()}
 PAGE_CENTER_LAYERS = {"目录", "主表", "分表"}
 PAGE_WIDTH_LIMIT = 1200
 # Font size and row height in points. Side headings share their body's row.
@@ -364,7 +378,7 @@ def _layout_spec(sheet):
         _, _, last_col, last_row = _frame_bounds(body)
         if last_col > 16384 or last_row > 1048576:
             raise ValueError(f"{name}: reserve two columns right and ten rows below the body")
-    for key in ("navigation_ranges", "side_ranges", "data_ranges"):
+    for key in ("navigation_ranges", "side_ranges", "data_ranges", "input_ranges"):
         vals = sheet.get(key, [])
         if not isinstance(vals, list) or (vals and not body):
             raise ValueError(f"{name}: {key} needs an array and defined body")
@@ -377,6 +391,8 @@ def _layout_spec(sheet):
         if a <= body[2] + (RIGHT_WHITE if standard else 1) or b < 5:
             raise ValueError(f"{name}: side content needs a clear right margin")
     if "layer" not in sheet:
+        if sheet["input_ranges"]:
+            raise ValueError(f"{name}: input_ranges requires layer")
         return
     boxes = sheet["data_ranges"]
     table = sheet.get("bounds")
@@ -387,6 +403,18 @@ def _layout_spec(sheet):
     for a, b, c, d in boxes + sheet["header_ranges"] + sheet["title_ranges"] + sheet["key_total_ranges"] + ([table] if table else []):
         if a < body[0] or b < body[1] or c > body[2] or d > body[3]:
             raise ValueError(f"{name}: declared block outside body")
+    for a, b, c, d in sheet["input_ranges"]:
+        if not any(x <= a <= c <= z and y <= b <= d <= w for x, y, z, w in boxes):
+            raise ValueError(f"{name}: input_ranges must be inside ordinary data blocks")
+    for key in ("input_ranges", "header_ranges"):
+        for i, span in enumerate(sheet[key]):
+            if any(_intersects(span, other) for other in sheet[key][:i]):
+                raise ValueError(f"{name}: overlapping {key}")
+    occupied = boxes + sheet["header_ranges"] + ([table] if table else [])
+    for total in sheet["key_total_ranges"]:
+        if any(_intersects(total, other) for other in occupied):
+            raise ValueError(f"{name}: totals must be separate from data, fields and other totals")
+        occupied.append(total)
     for i, (a, b, c, d) in enumerate(boxes):
         for x, y, z, w in boxes[:i]:
             if a <= z + 1 and x <= c + 1 and b <= w and y <= d:
@@ -399,7 +427,7 @@ def _validate_spec(spec):
     by_name = {}
     for item in spec["sheets"]:
         if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
-                "navigation_ranges", "side_ranges", "data_ranges", "titles"}:
+                "navigation_ranges", "side_ranges", "data_ranges", "titles", "input_ranges"}:
             raise ValueError("Unknown or malformed sheet spec fields")
         name = item.get("name")
         if not isinstance(name, str) or not name or name in by_name:
@@ -413,9 +441,12 @@ def _validate_spec(spec):
             raise ValueError(f"{name}: invalid worksheet role: {role!r}")
         normalized["role"] = role
         totals = item.get("key_total_ranges", [])
-        if not isinstance(totals, list) or (totals and role != "summary"):
-            raise ValueError(f"{name}: key_total_ranges requires the summary role")
+        if not isinstance(totals, list) or (totals and (item["kind"] != "report" or
+                                                       ("layer" not in item and role != "summary"))):
+            raise ValueError(f"{name}: key_total_ranges requires a layered report or legacy summary")
         normalized["key_total_ranges"] = [_range(value) for value in totals]
+        if "layer" in item and any(b != d for _, b, _, d in normalized["key_total_ranges"]):
+            raise ValueError(f"{name}: declare each total as one row")
         if any((b[2]-b[0]+1)*(b[3]-b[1]+1) > 100000 for b in normalized["key_total_ranges"]):
             raise ValueError(f"{name}: key total range exceeds 100000 cells")
         if item["kind"] == "detail" and ("table_range" not in item or "columns" not in item):
@@ -446,6 +477,7 @@ def _validate_spec(spec):
                     raise ValueError(f"{name}: header/title range exceeds 100000 cells")
         if item["kind"] == "detail" and (item.get("title_ranges") or item.get("header_ranges")):
             raise ValueError(f"{name}: detail headers are defined only by table_range/columns")
+        normalized["inputs_declared"] = "input_ranges" in item
         _layout_spec(normalized)
         _title_spec(normalized)
         cell_types = item.get("cell_types", {})
@@ -640,7 +672,7 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
                 problem("detail_height", "Let detail rows inherit the default height", f"{_col_name(left)}{y}")
 
 
-def audit(target, spec=None, *, allow_style_overrides=False):
+def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=False):
     results = {"violations": [], "warnings": [], "summary": {"total_cells_inspected": 0, "formula_cells": 0, "input_cells": 0,
                "sheets_expected": 0, "sheets_inspected": 0, "number_formats_scope": "spec columns and cell_types; uncovered report numbers require review" if spec is not None else "not checked without spec"}}
     def issue(kind, detail, sheet=None, cell=None, warning=False):
@@ -652,6 +684,9 @@ def audit(target, spec=None, *, allow_style_overrides=False):
         results["warnings" if warning else "violations"].append(item)
     package = None
     try:
+        if strict_delivery and (spec is None or allow_style_overrides):
+            issue("invalid_spec", "Standard delivery requires --spec and excludes style overrides")
+            return _finish(results)
         package = Package(target)
         workbook, rels, sheets = package.workbook()
         results["summary"]["sheets_expected"] = len(sheets)
@@ -668,11 +703,22 @@ def audit(target, spec=None, *, allow_style_overrides=False):
                 issue("spec_sheet_coverage", f"Unspecified sheets: {missing}; nonexistent sheets in spec: {extra}")
                 return _finish(results)
         layout = bool(specifications) and all("layer" in item for item in specifications.values()) and not allow_style_overrides
+        if strict_delivery and not layout:
+            issue("invalid_spec", "Standard delivery requires layer on every sheet")
+            return _finish(results)
+        results["summary"]["mode"] = ("delivery" if strict_delivery else "override" if allow_style_overrides
+                                      else "layered" if layout else "legacy" if spec else "scan")
         results["summary"]["layout_sheets"] = 0
+        results["summary"]["palette_sheets"] = 0
+        results["summary"]["palette_headers"] = 0
+        results["summary"]["palette_totals"] = 0
+        results["summary"]["palette_inputs"] = 0
         results["summary"]["titles_inspected"] = 0
         results["summary"]["legacy_titles_inspected"] = 0
         if layout:
-            _audit_layers(package.xml(workbook), specifications, issue)
+            book = package.xml(workbook)
+            _audit_layers(book, specifications, issue)
+            defined = {node.get("name", "").casefold() for node in book.findall(f"{NSP}definedNames/{NSP}definedName")}
         styles_part = _part_by_type(package, workbook, rels, "styles", "xl/styles.xml")
         if not styles_part:
             raise ValueError("No styles part")
@@ -742,6 +788,9 @@ def audit(target, spec=None, *, allow_style_overrides=False):
                 if layout:
                     _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
                     results["summary"]["layout_sheets"] += 1
+                    _audit_palette(name, sheet_spec, cells, effective, shared, defined, issue,
+                                   results["summary"], strict_delivery)
+                    results["summary"]["palette_sheets"] += 1
                 _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue, allow_style_overrides)
                 results["summary"]["titles_inspected"] += len(sheet_spec["titles"])
                 results["summary"]["legacy_titles_inspected"] += len(sheet_spec["title_ranges"])
@@ -751,6 +800,112 @@ def audit(target, spec=None, *, allow_style_overrides=False):
         if package:
             package.close()
     return _finish(results)
+
+
+def _direct_reference(formula, defined):
+    """Recognize a single named, structured or cross-sheet reference, excluding computations."""
+    value = formula.strip().lstrip("=").strip()
+    if value.startswith("@"):
+        value = value[1:].strip()
+    if not value:
+        return False
+    if value.casefold() in defined:
+        return True
+    return bool(re.fullmatch(r"(?:'(?:[^']|'')+'|[\w.]+)!\$?[A-Za-z]{1,3}\$?[1-9]\d*", value)
+                or re.fullmatch(r"[\w.]*\[(?:[^\[\]]|\[[^\[\]]*\])+\]", value))
+
+
+def _audit_palette(name, spec, cells, effective, shared, defined, issue, summary, strict):
+    layer = spec["layer"]
+    _, fill, rule = PALETTES[layer]
+    headers = list(spec["header_ranges"])
+    if "bounds" in spec:
+        a, b, c, _ = spec["bounds"]
+        if (a, b, c, b) not in headers:
+            headers.append((a, b, c, b))
+    totals = spec["key_total_ranges"]
+    titles = spec["titles"] + [(span, "page", "center") for span in spec["title_ranges"]]
+    if strict:
+        if not headers:
+            issue("missing_headers", "Declare the field headers using header_ranges or table_range", name)
+        if spec["title_ranges"]:
+            issue("legacy_titles", "Use titles for new workbooks", name)
+        if layer in ("填报", "参数") and not spec["inputs_declared"]:
+            issue("missing_inputs", "Declare editable input_ranges, or [] for a read-only sheet", name)
+        for span, role, _ in titles:
+            if role == "page" and span[2] != spec["body"][2]:
+                issue("page_rule_range", "Declare the page rule across the full body width", name)
+    expected_fill = ("none", "FFFFFF") if fill == "FFFFFF" else (fill,)
+    for span in headers:
+        for ref in _refs(span):
+            summary["palette_headers"] += 1
+            style = effective.get(ref, {})
+            if style.get("fill") not in expected_fill:
+                issue("header_fill_not_default", f"{layer} field header requires #{fill}", name, ref)
+            weight = "thin" if layer == "目录" else "medium"
+            if style.get("bottom") != (weight, rule):
+                issue("header_rule", f"{layer} field header requires {weight} bottom #{rule}", name, ref)
+    for span, role, _ in titles:
+        if role not in ("page", "field_group"):
+            continue
+        for ref in _refs(span):
+            style = effective.get(ref, {})
+            if style.get("bottom") != ("thin", rule):
+                issue("title_rule", f"{layer} {role} requires thin bottom #{rule} across its span", name, ref)
+            if style.get("fill") not in ("none", "FFFFFF"):
+                issue("header_fill_not_default", "Page and field-group titles require a white background", name, ref)
+    for span in totals:
+        for ref in _refs(span):
+            summary["palette_totals"] += 1
+            style = effective.get(ref, {})
+            if style.get("fill") not in expected_fill:
+                issue("total_fill", f"{layer} total requires #{fill}", name, ref)
+            if style.get("top") != ("medium", rule):
+                issue("total_rule", f"{layer} total requires medium top #{rule}", name, ref)
+            if (not style.get("font_bold") or style.get("font_size") != 11 or style.get("font_color") != "000000"
+                    or any(c != "000000" for c in style.get("rich_colors", []))):
+                issue("total_font", "Totals require bold black 11 pt type", name, ref)
+    for span in spec["input_ranges"]:
+        a, b, c, d = span
+        if (c-a+1)*(d-b+1) > len(cells):
+            issue("missing_input", "Input range exceeds styled cells", name)
+            continue
+        for ref in _refs(span):
+            summary["palette_inputs"] += 1
+            style = effective.get(ref, {})
+            if (style.get("font_color") != "0000FF" or any(c != "0000FF" for c in style.get("rich_colors", []))
+                    or ref not in cells or cells[ref].find(NSP + "f") is not None):
+                issue("input_font", "Editable inputs require blue #0000FF and no formula", name, ref)
+
+    # Require coverage of populated report cells so that deleting a header or total
+    # declaration cannot silently bypass a failed delivery check.
+    blocks = headers + spec["data_ranges"] + totals + [span for span, _, _ in titles]
+    headings = headers + totals + [span for span, _, _ in titles]
+    report = strict and spec["kind"] == "report"
+    for ref, cell in cells.items():
+        style = effective.get(ref)
+        if not style:
+            continue
+        expr = cell.findtext(NSP + "f")
+        blue = strict and style["font_color"] == "0000FF" and expr is None
+        if not (report or blue or expr):
+            continue
+        x, y = _cell_position(ref)
+        left, top, right, bottom = spec["body"]
+        if not (left <= x <= right and top <= y <= bottom):
+            continue
+        if blue and not any(a <= x <= c and b <= y <= d for a, b, c, d in spec["input_ranges"]):
+            issue("undeclared_input", "Declare editable blue cells in input_ranges", name, ref)
+        if report and _has_content(cell, shared) and not any(a <= x <= c and b <= y <= d for a, b, c, d in blocks):
+            issue("unclassified_body_cell", "Declare this field, title, data block or total", name, ref)
+        if not expr or not expr.strip():
+            continue
+        if any(a <= x <= c and b <= y <= d for a, b, c, d in headings):
+            continue
+        direct = _direct_reference(expr, defined)
+        expected = "00B050" if direct else "000000"
+        if style["font_color"] != expected:
+            issue("formula_font", f"Expected #{expected} for this formula", name, ref)
 
 
 def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issue, allow_style_overrides):
@@ -786,15 +941,16 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
             expected_size = TITLE_METRICS[role][0] if role else 11
             if not style["font_bold"] or style["font_size"] != expected_size:
                 issue("header_font_weight_or_size", f"Expected bold {expected_size} pt", name, ref)
-            fills = ("F0EFEC",) if spec["role"] == "detail" else ("none", "FFFFFF")
-            if role == "side":
-                fills = ("E3E3E3",)
-            if style["fill"] not in fills:
-                issue("header_fill_not_default", f"Expected {fills} for {spec['role']} title/header", name, ref)
+            if "layer" not in spec or role in ("side", "table", "group"):
+                fills = ("F0EFEC",) if spec["role"] == "detail" else ("none", "FFFFFF")
+                if role == "side":
+                    fills = ("E3E3E3",)
+                if style["fill"] not in fills:
+                    issue("header_fill_not_default", f"Expected {fills} for {spec['role']} title/header", name, ref)
         if not _header_fill_allowed(style["fill"]):
             issue("header_fill_not_muted", "Header/title fill must be none, white, or HSV saturation <= 0.25 and brightness >= 0.8", name, ref)
 
-    if not allow_style_overrides:
+    if not allow_style_overrides and "layer" not in spec:
         for bounds in spec["key_total_ranges"]:
             for ref in _refs(bounds):
                 if effective.get(ref, {}).get("fill") != "EEF2EF":
@@ -941,6 +1097,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", help="XLSX/XLSM file or unpacked package directory")
     parser.add_argument("--spec", help="UTF-8 JSON output specification")
+    parser.add_argument("--strict-delivery", action="store_true",
+                        help="Require full layer, header and report coverage for standard new or restyled workbooks")
     parser.add_argument("--allow-style-overrides", action="store_true", help="Skip the default font family, title/header weight and size, exact fill and layout checks for explicitly requested variants")
     parser.add_argument("--json", action="store_true", help="Machine-readable report")
     parser.add_argument("--summary", action="store_true", help="Suppress violation details")
@@ -951,13 +1109,16 @@ def main():
             spec = json.loads(Path(args.spec).read_text(encoding="utf-8-sig"))
             if spec is None:
                 raise ValueError("Spec must be a JSON object, not null")
-        results = audit(args.target, spec, allow_style_overrides=args.allow_style_overrides)
+        results = audit(args.target, spec, allow_style_overrides=args.allow_style_overrides,
+                        strict_delivery=args.strict_delivery)
     except (OSError, ValueError) as exc:
         results = _finish({"violations": [{"type": "invalid_spec", "detail": str(exc)}], "warnings": [], "summary": {}})
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
     else:
         print(f"Target: {args.target}")
+        if "mode" in results["summary"]:
+            print(f"Mode: {results['summary']['mode']}, palette sheets: {results['summary']['palette_sheets']}")
         print(f"Sheets: {results['summary'].get('sheets_inspected', 0)}/{results['summary'].get('sheets_expected', 0)}; cells: {results['summary'].get('total_cells_inspected', 0)}")
         if not args.summary:
             for level in ("violations", "warnings"):

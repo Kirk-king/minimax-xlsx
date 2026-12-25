@@ -40,7 +40,7 @@ Before touching any file, internalize these rules:
    Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
 
 4. **Validate before delivery**: Run `ooxml_check.py`,
-   `style_audit.py --spec ... --json`, and `formula_check.py`, and resolve errors
+   `style_audit.py --spec ... --strict-delivery --json`, and `formula_check.py`, and resolve errors
    and required review items before handing the file to the user.
    `formula_check.py` does not catch worksheet child-order/package errors that
    make Excel show a repair prompt.
@@ -63,7 +63,7 @@ Before touching any file, internalize these rules:
 
 Define the full structure on paper before touching any XML:
 
-- Plan layers, four tab colors, directory threshold, opening tab and names using `format.md` section 1.1. Write `layer` for each sheet in the spec.
+- Plan layers, matching tab and in-sheet colors, directory threshold, opening tab and names using `format.md` section 1.1. Write `layer` for each sheet in the spec. Declare all field headers, report totals in `key_total_ranges` and editable data in `input_ranges`. For 参数 and 填报 declare an empty array only when read-only.
 - Plan the D5 body, two gray columns A:B, white column C, white row 4, two white columns on the right, ten white rows below, frozen links from D3, right-side notes, block spacing and print area. D5 holds detail headers and D6 begins data. Follow `format.md` sections 1.2–1.5 for heights and borders.
 
 - **String inventory**: collect all text labels you will need in sharedStrings
@@ -308,14 +308,12 @@ visible. Gridlines stay visible only on an explicit user request
 (`--allow-gridlines`).
 
 Do not create `<mergeCells>`. Declare the role, range and alignment of each heading in `titles`.
-Use styles 13/20 for centered page spans, 37/38 for left-aligned page titles,
-39–41 for table, group and side headings and 42/43 for grouped field spans.
-Only the first cell contains text. For centered spans style the entire range.
+Use 13/37 for centered/left directory pages and 20/38 for green result pages. Blue, gold and gray page styles are 48–50. Use 39–41 for table, group and side headings. Grouped fields use 42 for the directory and 43/51/52/53 by layer. Style every cell of page and grouped field spans to keep a continuous thin bottom rule. Only the first cell contains text.
 
 #### Cell XML Anatomy
 
 ```
-<c r="B5" t="s" s="4">
+<c r="B5" t="s" s="44">
       ↑     ↑    ↑
    address  type  style index (from cellXfs in styles.xml)
 
@@ -328,7 +326,7 @@ Only the first cell contains text. For centered spans style the entire range.
 
 | Data | `t` attr | XML Example | Notes |
 |------|---------|-------------|-------|
-| Shared string (text) | `s` | `<c r="A1" t="s" s="4"><v>0</v></c>` | `<v>` = sharedStrings index |
+| Shared string (text) | `s` | `<c r="A1" t="s" s="44"><v>0</v></c>` | `<v>` = sharedStrings index |
 | Number | omit | `<c r="B2" s="5"><v>1000000</v></c>` | default type, `t` omitted |
 | Percentage (as decimal) | omit | `<c r="C2" s="8"><v>0.125</v></c>` | 12.50% stored as 0.125 |
 | Identifier | `inlineStr` | `<c r="A2" s="16" t="inlineStr"><is><t>000123</t></is></c>` | Store as text before numeric precision can be lost |
@@ -354,7 +352,17 @@ Leave `ht` and `customHeight` off ordinary records. Keep styled empty cells. Pla
 
 ### Step 6 — Apply Styles
 
-Use `format.md` section 3.1 for all 44 slots. Use 23–25 for the exterior, white margin and links, 26–32 for typed raw data, 33–34 for calculations and 35–36 for direct references. Clone these bordered slots with the correct font and field format for other data cells. Styles 18–22 are reserved for role headers, summary titles and totals. Adjust the next index to the actual XML.
+Choose styles by `layer` before writing any worksheet. The supplied sheet is a gray source example. When copying it, change the tab and every header, even on filterable detail sheets. Use the 73 slots in `format.md` section 3.1.
+
+| Layer | Field style | Total styles in label, amount, integer, percent order |
+|---|---|---|
+| 目录 | 18 | omit |
+| 主表、分表 | 44 | 54–57 |
+| 填报、参数 | 45 | 58–61 |
+| 测算、校验 | 46 | 62–65 |
+| 附表、口径 | 47 | 66–69 |
+
+Use 23–25 for the exterior, margin and links, 26–32 for raw data, 33–34 for calculations, 35–36 for direct references and 70–72 for editable amount, integer and percent inputs. Clone the appropriate bordered style for other field types.
 
 The following reference snippets illustrate cell syntax in isolation. Translate coordinates to the actual body and use bordered variants in data rectangles.
 
@@ -506,7 +514,7 @@ python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /path/to/output.xlsx
 
 ```bash
 python3 SKILL_DIR/scripts/ooxml_check.py /path/to/output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py /path/to/output.xlsx --spec /tmp/work/output-spec.json --json
+python3 SKILL_DIR/scripts/style_audit.py /path/to/output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
 python3 SKILL_DIR/scripts/formula_check.py /path/to/output.xlsx
 ```
 
@@ -538,7 +546,7 @@ Run through this list before handing the file to the user:
 - [ ] `ooxml_check.py` reports 0 errors
 - [ ] Every worksheet hides gridlines (`showGridLines="0"`; 视图 → 网格线 off)
 - [ ] `formula_check.py` reports 0 errors
-- [ ] `style_audit.py --spec ... --json` reports no unresolved errors/review items;
+- [ ] `style_audit.py --spec ... --strict-delivery --json` reports no unresolved errors/review items;
   read its coverage, including `number_formats_scope`
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
 - [ ] Verify `titles_inspected` against the actual headings, check title placement per `format.md` section 1.5 and center ordinary field headers. All effective cells

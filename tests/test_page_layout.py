@@ -1,4 +1,4 @@
-"""Exercise the shipped skeleton as a real D5 detail table, including an empty field."""
+"""Exercise layout and layer palettes in real D5 tables built from the shipped skeleton."""
 import importlib.util
 from pathlib import Path
 import shutil
@@ -11,6 +11,41 @@ module = importlib.util.spec_from_file_location("layout_audit", ROOT / "scripts/
 audit = importlib.util.module_from_spec(module)
 module.loader.exec_module(audit)
 Q = audit.NSP
+
+# Expected template slots are independent of the auditor's own palette table.
+# Each tuple holds the tab RGB, field header, page, field group and first total style.
+LAYERS = {
+    "主表": ("526E63", 44, 20, 43, 54),
+    "分表": ("526E63", 44, 20, 43, 54),
+    "参数": ("456EA4", 45, 48, 51, 58),
+    "填报": ("456EA4", 45, 48, 51, 58),
+    "测算": ("938155", 46, 49, 52, 62),
+    "校验": ("938155", 46, 49, 52, 62),
+    "附表": ("999999", 47, None, 53, 66),
+    "口径": ("999999", 47, 50, 53, 66),
+}
+
+
+def use_directory(path, sheet, page):
+    page.update(layer="目录", name="目录")
+    sheet.getroot().remove(sheet.find(Q + "sheetPr"))
+    book = path / "xl/workbook.xml"
+    book.write_text(book.read_text(encoding="utf-8").replace("Sheet1", "目录"), encoding="utf-8")
+    for link in sheet.findall(f".//{Q}hyperlink"):
+        link.set("location", link.get("location").replace("Sheet1", "目录"))
+
+
+def change_style_component(path, cell, source, component="borderId"):
+    """Copy just one component so the test cannot be satisfied by unrelated changes."""
+    file = path / "xl/styles.xml"
+    styles = ET.parse(file)
+    xfs = styles.find(Q + "cellXfs")
+    variant = ET.fromstring(ET.tostring(xfs[int(cell.get("s"))]))
+    variant.set(component, xfs[source].get(component))
+    cell.set("s", str(len(xfs)))
+    xfs.append(variant)
+    xfs.set("count", str(len(xfs)))
+    styles.write(file, encoding="utf-8")
 
 
 def example(target):
@@ -90,7 +125,7 @@ class TitleTests(unittest.TestCase):
             c = self.cell(f"{col}{row}")
             c.clear()
             c.set("r", f"{col}{row}")
-            c.set("s", str(style) if col == "D" or align == "center" else "24")
+            c.set("s", str(style) if col == "D" or role == "page" or align == "center" else "24")
             if col == "D":
                 c.set("t", "inlineStr")
                 ET.SubElement(ET.SubElement(c, Q + "is"), Q + "t").text = "订单收入"
@@ -138,18 +173,42 @@ class TitleTests(unittest.TestCase):
         self.check("undeclared_center_span")
 
     def test_centered_layers_and_left_layers(self):
-        for layer in ("主表", "分表", "参数", "填报", "口径", "测算", "校验"):
+        for layer, (rgb, _, page_style, group, _) in LAYERS.items():
+            if page_style is None:
+                continue  # Source sheets omit page titles.
             with self.subTest(layer=layer):
                 self.page["layer"] = layer
-                self.sheet.find(f".//{Q}tabColor").set("rgb", "FF" + audit.TAB_COLORS[layer])
-                if layer in ("主表", "分表"):
-                    self.heading(5, "page", 20, 24, "center")
-                else:
-                    self.heading(5, "page", 37, 24)
+                self.sheet.find(f".//{Q}tabColor").set("rgb", "FF" + rgb)
+                self.heading(5, "page", page_style, 24, "center" if layer in ("主表", "分表") else "left")
+                self.heading(6, "field_group", group, 18, "center")
                 self.check()
         self.heading(5, "page", 13, 24, "center")
         self.check("title_role_alignment")
         self.check(overrides=True)
+
+    def test_left_page_rule_reaches_empty_trailing_cells(self):
+        self.page["layer"] = "参数"
+        self.sheet.find(f".//{Q}tabColor").set("rgb", "FF456EA4")
+        self.heading(5, "page", 48, 24)
+        self.check()
+        self.cell("F5").set("s", "24")
+        self.check("title_rule")
+        self.cell("F5").set("s", "49")
+        self.check("title_rule")
+
+    def test_centered_page_and_group_must_keep_white_fill_and_their_own_rule(self):
+        self.heading(6, "field_group", 43, 18, "center")
+        self.check()
+        for ref, good, wrong in (("E5", 20, 13), ("F6", 43, 42)):
+            with self.subTest(ref=ref):
+                self.cell(ref).set("s", str(wrong))
+                self.check("title_rule")
+                self.cell(ref).set("s", str(good))
+                change_style_component(self.path, self.cell(ref), 0)
+                self.check("title_rule")
+                self.cell(ref).set("s", str(good))
+        change_style_component(self.path, self.cell("F6"), 44, "fillId")
+        self.check("header_fill_not_default")
 
     def test_visible_width_threshold_and_hidden_column(self):
         cols = self.sheet.find(Q + "cols")
@@ -170,10 +229,9 @@ class TitleTests(unittest.TestCase):
         self.check()
 
     def test_directory_defaults_to_center(self):
-        self.page.update(layer="目录", name="目录")
-        self.sheet.getroot().remove(self.sheet.find(Q + "sheetPr"))
-        book = self.path / "xl/workbook.xml"
-        book.write_text(book.read_text(encoding="utf-8").replace("Sheet1", "目录"), encoding="utf-8")
+        use_directory(self.path, self.sheet, self.page)
+        self.heading(5, "page", 13, 24, "center")
+        self.heading(6, "field_group", 42, 18, "center")
         self.check()
         self.heading(5, "page", 37, 24)
         self.check("title_role_alignment")
@@ -183,9 +241,9 @@ class TitleTests(unittest.TestCase):
         self.check("invalid_spec")
 
     def test_single_cell_header_and_title_stay_distinct(self):
-        self.heading(6, "field_group", 42, 18, "center")
+        self.heading(6, "field_group", 43, 18, "center")
         self.page["titles"][1]["range"] = "D6:E6"
-        self.cell("F6").set("s", "19")
+        self.cell("F6").set("s", "44")
         self.page["header_ranges"] = ["F6"]
         self.check()
         self.cell("F6").set("s", "40")
@@ -219,17 +277,192 @@ class LayoutTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "sample"
         self.spec = example(self.path)
+        self.page = self.spec["sheets"][0]
         self.file = self.path / "xl/worksheets/sheet1.xml"
         self.sheet = ET.parse(self.file)
 
-    def findings(self):
+    def cell(self, ref):
+        return self.sheet.find(f".//{Q}c[@r='{ref}']")
+
+    def set_palette(self, layer):
+        rgb, header, _, _, _ = LAYERS[layer]
+        self.page["layer"] = layer
+        self.sheet.find(f".//{Q}tabColor").set("rgb", "FF" + rgb)
+        for col in "DEF":
+            self.cell(col + "5").set("s", str(header))
+
+    def as_report(self):
+        self.page.pop("table_range")
+        self.page.pop("columns")
+        self.page.update(kind="report", role="model", body_range="D5:F7",
+                         header_ranges=["D5:F5"], data_ranges=["D6:F7"],
+                         cell_types={"F6": "number", "F7": "number", "I6": "number"})
+
+    def result(self, *, overrides=False, strict=False):
         self.sheet.write(self.file, encoding="utf-8")
-        return {e["type"] for e in audit.audit(self.path, self.spec)["violations"]}
+        return audit.audit(self.path, self.spec, allow_style_overrides=overrides, strict_delivery=strict)
+
+    def test_delivery_requires_real_palette_coverage(self):
+        result = self.result(strict=True)
+        self.assertEqual(result["summary"]["status"], "PASS", result)
+        self.assertEqual(result["summary"]["palette_headers"], 3)
+        self.assertEqual(result["summary"]["mode"], "delivery")
+        self.assertEqual(self.result(strict=True, overrides=True)["summary"]["status"], "FAIL")
+        self.as_report()
+        self.page["header_ranges"] = []
+        kinds = {item["type"] for item in self.result(strict=True)["violations"]}
+        self.assertTrue({"missing_headers", "unclassified_body_cell"} <= kinds)
+
+    def test_unclassified_total_and_overlap_are_rejected(self):
+        self.as_report()
+        self.page["data_ranges"] = ["D6:F6"]
+        self.cell("D7").find(f"{Q}is/{Q}t").text = "合计"
+        for col, style in zip("DEF", (66, 66, 67)):
+            self.cell(col + "7").set("s", str(style))
+        self.assertIn("unclassified_body_cell", {e["type"] for e in self.result(strict=True)["violations"]})
+        self.page["key_total_ranges"] = ["D7:F7"]
+        result = self.result(strict=True)
+        self.assertEqual(result["summary"]["status"], "PASS", result)
+        self.assertEqual(result["summary"]["palette_totals"], 3)
+        self.page["data_ranges"] = ["D6:F7"]
+        self.assertIn("invalid_spec", self.findings())
+
+    def test_parameter_input_range_is_explicit_and_blue(self):
+        self.set_palette("参数")
+        self.assertIn("missing_inputs", {e["type"] for e in self.result(strict=True)["violations"]})
+        self.page["input_ranges"] = []
+        self.assertEqual(self.result(strict=True)["summary"]["status"], "PASS")
+        self.cell("F6").set("s", "70")
+        self.assertIn("undeclared_input", {e["type"] for e in self.result(strict=True)["violations"]})
+        self.page["input_ranges"] = ["F6:F7"]
+        self.assertIn("input_font", self.findings())
+        self.cell("F7").set("s", "70")
+        report = self.result(strict=True)
+        self.assertEqual(report["summary"]["status"], "PASS", report)
+        self.assertEqual(report["summary"]["palette_inputs"], 2)
+        self.page["input_ranges"] = ["F5:F7"]
+        self.assertIn("invalid_spec", self.findings())
+
+    def test_direct_references_and_calculations_have_distinct_fonts(self):
+        self.set_palette("测算")
+        cell = self.cell("F6")
+        formula = ET.Element(Q + "f")
+        cell.insert(0, formula)
+        for expr, green in [("'Sheet1'!$F$7", True), ("Sheet1!F7", True),
+                            ("tblOrders[金额]", True), ("[@金额]", True),
+                            ("SUM(tblOrders[金额])", False), ("Sheet1!F7*2", False),
+                            ("F7", False), ("SUM(F7)", False)]:
+            with self.subTest(expr=expr):
+                formula.text = expr
+                cell.set("s", "35" if green else "33")
+                self.assertEqual(self.findings(), set())
+                cell.set("s", "33" if green else "35")
+                self.assertIn("formula_font", self.findings())
+        self.assertTrue(audit._direct_reference("Rate", {"rate"}))
+        self.assertFalse(audit._direct_reference("Rate*2", {"rate"}))
+
+    def findings(self):
+        return {e["type"] for e in self.result()["violations"]}
 
     def test_detail_with_real_navigation_blank_and_side_calculation(self):
         report = audit.audit(self.path, self.spec)
         self.assertEqual(report["summary"]["status"], "PASS", report)
         self.assertEqual(report["summary"]["layout_sheets"], 1)
+        self.assertEqual(report["summary"]["palette_sheets"], 1)
+
+    def test_detail_header_and_tab_for_each_layer(self):
+        for layer in LAYERS:
+            with self.subTest(layer=layer):
+                self.set_palette(layer)
+                report = self.result()
+                self.assertEqual(report["summary"]["status"], "PASS", report)
+                self.assertEqual(report["summary"]["palette_sheets"], 1)
+                self.sheet.find(f".//{Q}tabColor").set("rgb", "FF000000")
+                self.assertEqual(self.findings(), {"tab_color"})
+        use_directory(self.path, self.sheet, self.page)
+        for col in "DEF":
+            self.cell(col + "5").set("s", "18")
+        self.assertEqual(self.findings(), set())
+
+    def test_green_tab_does_not_excuse_gray_fields_on_model_report(self):
+        self.as_report()
+        self.set_palette("分表")
+        self.assertEqual(self.findings(), set())
+        for col in "DEF":
+            self.cell(col + "5").set("s", "47")
+        self.assertEqual(self.findings(), {"header_fill_not_default", "header_rule"})
+        report = self.result(overrides=True)
+        self.assertEqual(report["summary"]["status"], "PASS", report)
+        self.assertEqual(report["summary"]["palette_sheets"], 0)
+
+    def test_all_gray_fallback_fails_every_non_gray_layer(self):
+        for layer, (rgb, *_) in LAYERS.items():
+            if rgb == "999999":
+                continue
+            with self.subTest(layer=layer):
+                self.page["layer"] = layer
+                self.assertEqual(self.findings(), {"tab_color", "header_fill_not_default", "header_rule"})
+
+    def test_header_rule_missing_wrong_color_or_too_thin(self):
+        self.set_palette("参数")
+        for source in (0, 44, 48):  # no border, green medium, blue thin
+            with self.subTest(source=source):
+                change_style_component(self.path, self.cell("F5"), source)
+                report = self.result()
+                self.assertEqual([(e["type"], e["cell"]) for e in report["violations"]],
+                                 [("header_rule", "F5")])
+
+    def test_gray_fill_with_correct_tab_and_rule_still_fails(self):
+        self.set_palette("分表")
+        change_style_component(self.path, self.cell("E5"), 47, "fillId")
+        self.assertEqual(self.findings(), {"header_fill_not_default"})
+
+    def test_layered_totals_cover_label_amount_integer_and_percent(self):
+        self.as_report()
+        self.page.update(data_ranges=["D6:F6"], key_total_ranges=["D7:F7"])
+        self.cell("D7").find(f"{Q}is/{Q}t").text = "合计"
+        ET.SubElement(self.cell("E7"), Q + "v").text = "6"
+        for layer, (*_, total) in LAYERS.items():
+            self.set_palette(layer)
+            self.page["role"] = {"主表": "summary", "校验": "check"}.get(layer, "model")
+            self.cell("D7").set("s", str(total))
+            self.cell("F7").set("s", str(total + 1))
+            for offset, kind in ((2, "integer"), (3, "percent")):
+                with self.subTest(layer=layer, kind=kind):
+                    self.page["cell_types"]["E7"] = kind
+                    self.cell("E7").set("s", str(total + offset))
+                    report = self.result()
+                    self.assertEqual(report["summary"]["status"], "PASS", report)
+            with self.subTest(layer=layer, mismatch="other layer"):
+                self.cell("F7").set("s", "55" if total != 54 else "67")
+                self.assertEqual(self.findings(), {"total_fill", "total_rule"})
+
+    def test_total_rule_must_be_on_top_with_the_layer_color(self):
+        self.as_report()
+        self.set_palette("测算")
+        self.page.update(data_ranges=["D6:F6"], key_total_ranges=["D7:F7"])
+        for col, style in zip("DEF", (62, 62, 63)):
+            self.cell(col + "7").set("s", str(style))
+        self.assertEqual(self.findings(), set())
+        for source in (0, 46, 58):  # no border, gold bottom, blue top
+            with self.subTest(source=source):
+                change_style_component(self.path, self.cell("E7"), source)
+                report = self.result()
+                self.assertEqual([(e["type"], e["cell"]) for e in report["violations"]],
+                                 [("total_rule", "E7")])
+        self.cell("E7").set("s", "62")
+        change_style_component(self.path, self.cell("E7"), 66, "fillId")
+        self.assertEqual(self.findings(), {"total_fill"})
+
+    def test_editable_input_slots_keep_blue_font_white_fill_and_fine_grid(self):
+        styles = audit.Styles(ET.parse(self.path / "xl/styles.xml").getroot())
+        for index, fmt in ((70, 164), (71, 167), (72, 165)):
+            with self.subTest(index=index):
+                style = styles.effective(index)
+                self.assertEqual(style["font_color"], "0000FF")
+                self.assertEqual(style["fill"], "FFFFFF")
+                self.assertTrue(style["fine_box"])
+                self.assertEqual(style["numFmtId"], fmt)
 
     def test_detail_side_heading_keeps_gray_and_shared_row_height(self):
         self.spec["sheets"][0]["titles"] = [{"role": "side", "range": "I5", "align": "left"}]

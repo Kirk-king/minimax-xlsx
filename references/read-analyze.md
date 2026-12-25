@@ -103,7 +103,7 @@ remarks as a normal filterable field. Add a header note only for necessary
 interpretation that cannot be expressed through fields/data/formulas, once per
 table. Keep source and period by the relevant block. Include layer, layout ranges and field types in the
 spec before writing (omit `notes` or use `{}` by default) and use
-`style_audit.py --spec ... --json` after packaging.
+`style_audit.py --spec ... --strict-delivery --json` after packaging.
 
 **Numeric display**: general numbers `1,234,567.89`; percentages `12.35%`; explicitly
 integer counts `1,234`; years/ordinals without grouping; dates and identifiers in

@@ -13,30 +13,32 @@ including local edits.
 | Font | Use `楷体` across all sheets, including body, headers, and totals. Default to 11 pt unless specified below or overridden by the user. |
 | Titles and headers | Bold black (`#000000`). Align titles by purpose and body width (section 1.5). Center individual field headers at 11 pt. |
 | Vertical alignment | All effective cells are vertically centered, including headers, text, numbers, formulas, and totals. Apply this to default and appended styles as well. |
-| Table-role colors | Follow the fixed palette below. Explicit user style overrides take priority. |
+| Worksheet-layer colors | Follow the fixed palette below. Explicit user style overrides take priority. |
 | Detail body | White or no fill with four thin `#E6E8E9` edges. Do not alternate row/column colors, add review-highlighting backgrounds, or introduce stripes through table styles or conditional formatting. |
 | Wrapping | No automatic wrapping unless requested. Use suitable column widths and row heights. |
 | Notes | Default to zero notes. Add only necessary header interpretation that cannot be expressed by the fields, units, data, or formulas; write each explanation once per table. Do not add explanatory rows or sheets. |
 | Gridlines | Hidden on every worksheet: `<sheetView showGridLines="0" .../>`, so Excel/WPS 视图 → 网格线 is unchecked. Applies to new, reformatted, and edited deliverables; keep gridlines visible only on an explicit user request. |
 | Merging | Keep cells unmerged. Reserve cross-column centering for eligible page titles and grouped fields. |
 
-### Worksheet-role palette
+### 表内配色
 
-Use the same role colors across sheets and workbooks. Assign one role per sheet,
-according to its purpose. Color is a role signal, not an assessment of performance.
+`layer` 决定页签和表内色。每一层的明细结构、报表结构、筛选表和 Excel Table 均使用同一色板。普通数据行只用白色或无填充，四边使用 `thin`、`#E6E8E9`。整页标题与多级字段分类保持白底，底线覆盖声明的完整范围。独立表名和业务分组靠左，右侧说明沿用灰色外围。
 
-| Role (`role` in the spec) | Header and title | Rules and emphasis |
-|---|---|---|
-| `detail` | Field header `#F0EFEC`; no separate title | Header bottom rule `#B8B4AD`; thin `#E6E8E9` on all four edges of every data cell |
-| `model` | White/no fill | Gray `#A6A6A6` rules at headers and where needed for divisions/totals; use for inputs, calculations, scenarios and navigation |
-| `summary` | White/no fill | Muted green `#526E63` rules; pale gray-green `#EEF2EF` for key totals only |
-| `check` | White/no fill | Gray `#A6A6A6` rules; pale red `#FCE8E6` only for actual differences, paired with a status such as `有差异` |
+| 业务层级 | 字段表头和合计填充 | 分隔线 | 模板字段表头编号 |
+|---|---|---|---|
+| 目录 | 白色或无填充 | `#A6A6A6` | 18 |
+| 主表、分表 | `#EEF2EF` | `#526E63` | 44 |
+| 填报、参数 | `#EDF2F7` | `#456EA4` | 45 |
+| 测算、校验 | `#F5F2E9` | `#938155` | 46 |
+| 附表、口径 | `#F0EFEC` | `#B8B4AD` | 47 |
 
-保留各角色的表头分隔线及合计强调线。数据矩形采用统一四边细框，表外不加框。颜色不随页签扩散到数据底色。
+- 字段表头用 `medium` 底线，目录用 `thin`。整页标题与多级字段分类用 `thin` 底线。合计使用 `medium` 上边线和 11 磅黑色粗体，标签、数字与中间的空单元格保持连续。
+- 单表明细只省略整页标题。分表的明细表头使用绿色，参数的明细表头使用蓝色，逐笔测算和逐笔校验使用灰金色。复制附表模板后必须同步替换表头样式和页签色。
+- 实际校验差异可配合“有差异”等文字使用浅红 `#FCE8E6` 提示。涉及条件格式时核对 Excel 实际显示。
 
 ### 1.1 工作簿分层、顺序和标签色
 
-按阅读和操作目的选用需要的类型。页签层级 `layer` 与页内格式 `role`、结构 `kind` 分开指定。结果表按用途为主表或分表，核对本身就是交付目标时也可用主表。计算过程是测算，逐笔底数是附表，不能把所有明细型结果都归入附表。
+按阅读和操作目的选用需要的类型。业务层级 `layer` 同时决定页签色与表内配色，`kind` 负责布局，`role` 保留用途说明。结果表按用途为主表或分表，核对本身就是交付目标时也可用主表。计算过程是测算，逐笔底数是附表，不能把所有明细型结果都归入附表。
 
 | 顺序和类型 | 主要内容 | 标签色 |
 |---|---|---|
@@ -115,13 +117,13 @@ according to its purpose. Color is a role signal, not an assessment of performan
 - 页标题可统领多个区块，居中时仅占主体首行全宽。横排、纵排的独立表名、业务分组和上层字段分类分别止于所属区块，不跨其他表、间隔、白边或说明区。并排表名之间留一空列。左右区块同一行的标题行高取较大值，右侧说明不抬高明细行。
 - 左对齐用 `horizontal="left"`，文字写在首格，右边可预留连续的空白单元格让长标题自然延伸。不要用空格定位、强行加宽第一列、合并、缩字或换行。核对实际显示，避免截断或延伸至相邻区块。居中时单格用 `center`，多格对整段应用 `centerContinuous`，只有最左格写文字，其余格不写值或公式。
 
-例如整页标题在 D5:F5 居中，独立表名在 D6:F6 靠左。样式 24 用于白底空单元格。
+例如主表整页标题在 D5:F5 居中，独立表名在 D6:F6 靠左。样式 24 用于白底空单元格。
 
 ```xml
 <row r="5" ht="24" customHeight="1">
-  <c r="D5" s="13" t="inlineStr"><is><t>季度汇总</t></is></c>
-  <c r="E5" s="13"/>
-  <c r="F5" s="13"/>
+  <c r="D5" s="20" t="inlineStr"><is><t>季度汇总</t></is></c>
+  <c r="E5" s="20"/>
+  <c r="F5" s="20"/>
 </row>
 <row r="6" ht="19" customHeight="1">
   <c r="D6" s="39" t="inlineStr"><is><t>订单收入</t></is></c>
@@ -184,7 +186,7 @@ files; creating external links or assigning extra colors requires task scope.
 
 ## 3. Template Styles and Safe XML Operations
 
-### 3.1 Template index map (44 cellXfs entries, indices 0–43)
+### 3.1 Template index map (73 cellXfs entries, indices 0–72)
 
 | Index | Role | Font | Fill | Number format |
 |-------|------|------|------|---------------|
@@ -192,7 +194,7 @@ files; creating external links or assigning extra colors requires task scope.
 | 1 | General assumption/input | Blue | None | General |
 | 2 | General formula/text result | Black | None | General |
 | 3 | General cross-sheet reference | Green | None | General |
-| 4 | Header | Bold black, 11 pt, horizontal center | Warm gray `FFF0EFEC` | General |
+| 4 | Legacy detail header | Bold black, 11 pt, horizontal center | Warm gray `FFF0EFEC` | General |
 | 5 | General numeric assumption | Blue | None | `#,##0.00` (164) |
 | 6 | General numeric value/formula | Black | None | `#,##0.00` (164) |
 | 7 | Percentage assumption | Blue | None | `0.00%` (165) |
@@ -206,11 +208,11 @@ files; creating external links or assigning extra colors requires task scope.
 | 15 | Date and time | Black | None | `yyyy-mm-dd hh:mm:ss` (169) |
 | 16 | Text/identifier | Black | None | `@` (built-in 49) |
 | 17 | Year/ordinal value | Black | None | `0` (built-in 1) |
-| 18 | Model/check header | Bold black, centered; gray bottom rule | None | General |
-| 19 | Summary header | Bold black, centered; green bottom rule | None | General |
+| 18 | Directory header | Bold black, centered; gray bottom rule | None | General |
+| 19 | Legacy white header | Bold black, centered; green bottom rule | None | General |
 | 20 | Summary title | Bold black, 15 pt, `centerContinuous`; green bottom rule | None | General |
-| 21 | Summary key total (label) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | General |
-| 22 | Summary key total (amount) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | `#,##0.00` |
+| 21 | Legacy summary key total (label) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | General |
+| 22 | Legacy summary key total (amount) | Bold black; green top rule | Pale gray-green `FFEEF2EF` | `#,##0.00` |
 | 23 / 24 | 外围及右侧说明 / 空白过渡 | 深灰 / 黑 | `#E3E3E3` / 白 | General |
 | 25 | 顶部及右侧链接 | 蓝灰下划线 | `#E3E3E3` | General |
 | 26–32 | 原始数据，四边浅框 | 深灰 | 白 | 依次为文本、数值、百分比、整数、日期、日期时间、年或序号 |
@@ -221,6 +223,13 @@ files; creating external links or assigning extra colors requires task scope.
 | 40 | 左对齐业务分组 | 黑色加粗，11 磅 | 无 | General |
 | 41 | 左对齐说明标题 | 黑色加粗，11 磅 | 灰 `#E3E3E3` | General |
 | 42 / 43 | 多级字段分类，灰 / 绿底线 | 黑色加粗，11 磅，`centerContinuous` | 无 | General |
+| 44–47 | 主分表、填报参数、测算校验、附表口径的字段表头 | 黑粗居中，11 磅 | 同层浅底与中等底线 | General |
+| 48–50 | 蓝、灰金、暖灰整页标题 | 左对齐，黑粗 15 磅 | 白底同色细底线 | General |
+| 51–53 | 蓝、灰金、暖灰多级字段分类 | 黑粗 11 磅，`centerContinuous` | 白底同色细底线 | General |
+| 54–57 / 58–61 / 62–65 / 66–69 | 绿 / 蓝 / 灰金 / 暖灰合计 | 黑粗 11 磅 | 同层浅底与中等上边线 | 每组依次为标签、金额、整数、百分比 |
+| 70–72 | 可编辑输入，四边浅框 | 蓝字 11 磅 | 白 | 金额、整数、百分比 |
+
+整页标题覆盖整个主体宽度，预留空格也沿用该标题样式。目录整页用 13，超宽时用 37，字段分类用 42。主表和分表整页用 20，超宽时用 38，字段分类用 43。附表省略整页标题。独立表名、业务分组和侧栏使用 39–41。样式 4、19、21、22 为历史编号。新建时按上表选字段和合计样式。
 
 Every style above uses `vertical="center"`; no style enables automatic wrapping.
 Use a black centered header style for header years, not blue style 11. Ordinary
@@ -248,7 +257,7 @@ Do not mutate a shared style entry when its users fall outside the edit scope.
 5. Preserve the reserved first two fills: `none` and `gray125`.
 
 Example: append a green general-number style, using the actual next `cellXfs`
-index (44 for the unchanged template):
+index (73 for the unchanged template):
 
 ```xml
 <xf numFmtId="164" fontId="3" fillId="5" borderId="5" applyBorder="1" xfId="0"
@@ -275,13 +284,22 @@ spec has no `notes` property (an empty `notes` object is also allowed).
   "sheets": [
     {
       "name": "主表 - 金额汇总", "layer": "主表", "kind": "report", "role": "summary",
-      "body_range": "D5:F8",
+      "body_range": "D5:F9",
       "titles": [
         {"role": "page", "range": "D5:F5", "align": "center"},
         {"role": "table", "range": "D6:F6", "align": "left"}
       ],
       "header_ranges": ["D7:F7"], "data_ranges": ["D8:F8"], "navigation_ranges": ["D3"],
-      "cell_types": {"E8": "number", "F8": "percent"}
+      "key_total_ranges": ["D9:F9"],
+      "cell_types": {"E8": "number", "F8": "percent", "E9": "number", "F9": "percent"}
+    },
+    {
+      "name": "参数 - 单价", "layer": "参数", "kind": "detail",
+      "table_range": "D5:E7", "input_ranges": ["E6:E7"],
+      "columns": {
+        "D": {"type": "text", "header": "项目"},
+        "E": {"type": "number", "header": "单价（元）"}
+      }
     },
     {
       "name": "附表 - 订单明细", "layer": "附表", "kind": "detail",
@@ -296,11 +314,14 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 }
 ```
 
-- 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。采用默认布局时检查 `summary.layout_sheets` 和工作表总数一致。未声明层级的历史 spec 可按原范围复核类型和内容，带层级的旧布局用对应发布的脚本复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
+- 新建、重构和全表统一时每张工作表声明 `layer`，取第 1.1 节的中文类型。新建交付加 `--strict-delivery`，核对 `mode=delivery` 且 `layout_sheets` 和 `palette_sheets` 均等于实际表数。未声明层级的历史 spec 可按原范围复核类型和内容，带层级的旧布局用对应发布的脚本复核，指定模板保留原有坐标并单独验证其例外。不要靠省略层级绕开新建检查。
 - `kind: detail` 仅用 `table_range` 定义主体，范围从 D5 表头至末行末列。没有记录时只含表头。`columns` 逐列覆盖，`header` 与实际文字完全一致，`type` 按业务定义。普通明细不用改成 report 来容纳导航或说明。
 - `kind: report` 用 `body_range` 声明完整主体，`header_ranges` 声明普通字段。`data_ranges` 逐块写普通数据矩形，排除标题、表头、分隔、特殊合计。统一字段的报表也可加 `table_range` 和 `columns`，自动覆盖该表数据区。混合模型逐格写 `cell_types`。按业务结构确定数据范围，禁止从已画好的边框反推范围，以免漏检缺线的末列。覆盖每个数值和公式，处理 `number_formats_scope` 中的遗漏。
-- 新建时用 `titles` 逐项列出第 1.5 节的用途、单行范围及 `left` 或 `center`。范围含为标题预留的空格，标题与普通表头、数据和合计分开声明。明细仅可声明 `side`，须在 `side_ranges` 内。无标题可省略。历史 `title_ranges` 保留原 15 磅居中检查，仅供复核，不与 `titles` 混用。指定样式例外可用 `--allow-style-overrides` 并按实际声明对齐，单独核验跳过的布局和样式。
-- `role` 按页内样式设置。单表逐行测算和底层附表可同用 `kind: detail` 和 `role: detail`，各自保留测算和附表标签色。报表默认 `model`，按需设 `check` 或 `summary`，后者用 `key_total_ranges` 声明重点合计。
+- 新建时用 `titles` 逐项列出第 1.5 节的用途、单行范围及 `left` 或 `center`。范围含为标题预留的空格，标题与普通表头、数据和合计分开声明。明细仅可声明 `side`，须在 `side_ranges` 内。无标题可省略。历史 `title_ranges` 保留原 15 磅居中检查，仅供复核，不与 `titles` 混用。仅在用户指定样式例外时单独使用 `--allow-style-overrides`，按实际声明对齐并核验跳过的布局和样式。它与 `--strict-delivery` 互斥。
+- `role` 可省略。明细固定为 `detail`，报表可用 `model`、`check`、`summary`。它不改变层级色。每张表声明实际字段范围。报表主体内所有非空格须由标题、表头、数据或合计覆盖。
+- `key_total_ranges` 按行声明报表合计，含标签和中间空格，与数据矩形分开。测算、校验等报表的合计同样声明。逐笔附表保持明细结构，汇总放在报表中。
+- `input_ranges` 声明普通数据区的可编辑格，使用蓝字 `#0000FF`，不能包含公式。参数和填报页必须显式声明，只读页可写 `[]`。其他页有可编辑输入也声明。数据区跨页单格直引、结构化直引和名称直引用绿字，计算和汇总公式用黑字。标题和合计保留黑色粗体。
+
 - `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧两列白边外的实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
 
 - `notes`: optional mapping from cell address to the exact necessary note text.
@@ -346,7 +367,7 @@ checks raise `REVIEW` only; they do not delete notes or impose a note-count quot
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
 python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/output.xlsx
 python3 SKILL_DIR/scripts/ooxml_check.py /tmp/output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py /tmp/output.xlsx --spec /tmp/work/output-spec.json --json
+python3 SKILL_DIR/scripts/style_audit.py /tmp/output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
 python3 SKILL_DIR/scripts/formula_check.py /tmp/output.xlsx
 ```
 
@@ -366,6 +387,7 @@ Pre-delivery checks:
 - [ ] Every intended worksheet is represented in the spec; every detail column
   has a declared type and the table range covers the complete output; report
   numeric values/formulas are covered by `columns` or per-cell `cell_types`.
+- [ ] 核对 `palette_headers`、`palette_totals`、`palette_inputs` 与实际字段、合计和可编辑单元格数量。逐页复核表头、页签、标题底线与合计上边线。默认验收要求 `mode=delivery`。历史规格、未提供规格及个人指定样式分别标为 `legacy`、`scan`、`override`，仅检查已覆盖范围。带层级但未开启严格交付的复核标为 `layered`。
 - [ ] 核对 `titles_inspected` 与实际标题清单，确保新建时 `legacy_titles_inspected` 为 0。逐项检查第 1.5 节的范围、对齐、字号、行高及字段居中。全表垂直居中，无自动换行。
 - [ ] General numbers, percentages, explicit integers, dates, timestamps, years,
   ordinals, and identifiers use the respective formats and underlying types.

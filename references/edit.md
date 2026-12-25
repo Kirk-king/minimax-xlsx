@@ -35,7 +35,7 @@ python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/xlsx_work/ --spec /tmp/work/out
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
 python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
 python3 SKILL_DIR/scripts/ooxml_check.py output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py output.xlsx --spec /tmp/work/output-spec.json --json
+python3 SKILL_DIR/scripts/style_audit.py output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
 ```
 
 The first command is optional: skip it when `notes` is absent or empty. Do not

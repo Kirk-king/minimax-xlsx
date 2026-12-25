@@ -119,8 +119,10 @@ black color   no fill      no border    "0.00%"
 FF0000FF → Blue (adjustable model assumptions)
 FF000000 → Black (headers/titles and general values)
 FF00B050 → Green (cross-sheet references)
-FFF0EFEC → Warm gray (source detail header)
-FFEEF2EF → Pale gray-green (key summary total)
+FFEEF2EF → 主表、分表表头和合计，线与页签 FF526E63
+FFEDF2F7 → 填报、参数表头和合计，线与页签 FF456EA4
+FFF5F2E9 → 测算、校验表头和合计，线与页签 FF938155
+FFF0EFEC → 附表、口径表头和合计，线 FFB8B4AD，页签 FF999999
 FFFCE8E6 → Pale red (check differences only)
 ```
 
@@ -154,7 +156,7 @@ are `0.00%`. See `format.md` for the template index table.
   fields. A necessary header interpretation may be written once per table through
   `xlsx_add_notes.py UNPACKED --spec SPEC.json`; skip it when `notes` is absent or
   empty, with no empty comments/VML parts. Validate selected notes with
-  `style_audit.py FILE.xlsx --spec SPEC.json --json`. Review duplicate explanations
+  `style_audit.py FILE.xlsx --spec SPEC.json --strict-delivery --json`. Review duplicate explanations
   and data-column-wide notes; do not automatically delete existing notes.
 
 ---

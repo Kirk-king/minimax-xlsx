@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.3**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.4**。
 
-[下载 v1.3 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.3/minimax-xlsx-v1.3.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.4 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.4/minimax-xlsx-v1.4.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -26,13 +26,19 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 
 新建或明确要求统一格式时，主体默认从 D5 开始。A、B 两列为灰底，C 列和第 4 行各留一道白边。主体右侧留 2 列白边，下方留 10 行白边。第 3 行从 D3 放导航，冻结顶部和左侧标识列。说明放在两列白边外的灰底，打印范围仅含主体。普通明细行继承默认行高，数据格使用极浅细框。局部修改已有文件时保留无关的内容和布局。
 
-| 标签 | 工作表类型 | 用途 |
-| --- | --- | --- |
-| 无色 | 目录 | 可见业务表达到 6 张时默认添加 |
-| 绿色 | 主表、分表 | 核心结果与分项结果 |
-| 蓝色 | 填报、参数 | 录入与共用假设 |
-| 灰金色 | 测算、校验 | 计算与核对 |
-| 灰色 | 附表、口径 | 来源记录与共用定义 |
+## 工作表配色
+
+每张表按业务用途选择一套颜色。页签、标题底线、表头和合计使用同一套配色。可筛选的分表保留绿色，逐行测算保留灰金色。数据行用白底，批量录入和参数区的可编辑输入用蓝字。
+
+| 工作表 | 表头与合计底色 | 标题与表头底线、合计顶线 | 页签 |
+| --- | --- | --- | --- |
+| 目录 | 白色 | `#A6A6A6` | 无色 |
+| 主表、分表 | 浅灰绿 `#EEF2EF` | `#526E63` | 绿 |
+| 填报、参数 | 浅灰蓝 `#EDF2F7` | `#456EA4` | 蓝 |
+| 测算、校验 | 浅灰金 `#F5F2E9` | `#938155` | 灰金 |
+| 附表、口径 | 暖灰 `#F0EFEC` | `#B8B4AD` | 灰 `#999999` |
+
+可见业务表达到 6 张时默认添加目录。
 
 每种类型单独编号，例如 `分表1 - 区域毛利`、`分表2 - 产品毛利`。同类只有一张时省略序号，例如 `主表 - 经营汇总`。
 
@@ -55,6 +61,8 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 - [生成](references/create.md)使用 [OOXML 模板](templates/minimal_xlsx) 构建 XLSX。[编辑](references/edit.md)通过解包、局部修改和重新打包处理已有工作簿。
 - [读取与分析](references/read-analyze.md)支持 XLSX、XLSM、CSV 和 TSV。大型工作簿先读取元数据，再按范围提取。
 - [交付检查](references/validate.md)分别核对文件结构、公式和样式。格式审计使用随任务生成的 JSON 规格，字段和示例见[格式说明第 4 节](references/format.md)。静态检查无法确认业务口径或实际重算结果。
+
+新建及全表统一格式使用 `python scripts/style_audit.py 文件.xlsx --spec 规格.json --strict-delivery --json`。核对 `mode` 为 `delivery`，`layout_sheets` 和 `palette_sheets` 均等于工作表数。仅有页签色、表头退回灰色或缺少对应分隔线都会报错。历史文件可按原规则单独复核，局部编辑保留已有配色。
 
 在技能目录中运行以下命令可检查安装。第一条运行自动化测试，第二条检查当前环境是否支持 LibreOffice 重算。
 

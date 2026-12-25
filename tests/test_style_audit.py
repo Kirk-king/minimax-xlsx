@@ -74,7 +74,7 @@ class StyleAuditTests(unittest.TestCase):
                 ET.SubElement(cell, Q + "v").text = value
         self.alter("xl/worksheets/report.xml", add)
 
-    def audit(self, spec=True, directory=False, json_output=True):
+    def audit(self, spec=True, directory=False, json_output=True, strict=False):
         with tempfile.TemporaryDirectory(prefix="xlsx-style-test-") as temp:
             base = Path(temp)
             target = base / ("unpacked" if directory else "sample.xlsx")
@@ -90,6 +90,8 @@ class StyleAuditTests(unittest.TestCase):
             command = [sys.executable, str(SCRIPT), str(target)]
             if json_output:
                 command.append("--json")
+            if strict:
+                command.append("--strict-delivery")
             if spec:
                 spec_path = base / "spec.json"
                 spec_path.write_text(json.dumps(self.spec), encoding="utf-8")
@@ -112,6 +114,15 @@ class StyleAuditTests(unittest.TestCase):
         self.assertEqual(result["summary"]["legacy_titles_inspected"], 1)
         self.assertEqual(result["summary"]["titles_inspected"], 0)
         self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["summary"]["mode"], "legacy")
+        self.assertEqual(result["summary"]["palette_sheets"], 0)
+
+    def test_delivery_cli_rejects_missing_spec_and_legacy_specs(self):
+        for spec in (False, True):
+            with self.subTest(spec=spec):
+                code, result = self.audit(spec=spec, strict=True)
+                self.assertEqual(code, 1, result)
+                self.assertEqual(result["violations"][0]["type"], "invalid_spec")
 
     def test_zero_notes_is_a_complete_valid_output(self):
         self.spec["sheets"][0].pop("notes")
