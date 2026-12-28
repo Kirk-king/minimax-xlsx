@@ -6,6 +6,8 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
 
 ## Foundational Rules
 
+Header prompts must stay in place. Reject a link on a target header. Compare the complete message, including the final phrase, and confirm that selection stays on that cell. Check the rendered last line when available. Reading back the Excel validation object alone does not confirm visual fit. Excel controls its input-message font and size.
+
 - **Output contract checks accompany formula checks.** For new workbooks and
   explicit formatting-unification tasks, follow `format.md` and run
   `style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json` on the fitted workbook and matching spec. Require `mode=delivery` and full `palette_sheets` and `layout_sheets` coverage.
@@ -14,8 +16,8 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
   Check `titles_inspected`
   against actual headings and verify role-specific alignment per `format.md` section 1.5.
   Check centered field headers, global vertical centering, business field formats, detail-body
-  backgrounds and no merges. Apply the `format.md` section 5 checklist. Review `layout_sheets`, D5 origin, gray A:B, white C and row 4, two right margin columns and ten bottom margin rows, heights, final-column borders, white margins, layer names, tab colors, frozen links, print areas and side notes. Verify links, scrolling and readability in Excel when available. Default to zero notes;
-  check content/location only for selected necessary notes. Review repeated
+  backgrounds and no merges. Apply the `format.md` section 5 checklist. Review `layout_sheets`, D5 origin, gray A:B, white C and row 4, two right margin columns and ten bottom margin rows, heights, final-column borders, white margins, layer names, tab colors, frozen links, print areas and side notes. Verify links, scrolling and readability in Excel when available. Default to zero legacy notes.
+  Check content and location for selected legacy notes. Review repeated
   explanations or notes covering an entire data column; this is a review prompt,
   not automatic deletion or a note-count quota. Preserve existing notes unless
   their modification is requested. Empty note specs must not create comments/VML
@@ -24,6 +26,8 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
   through `cell_types` and resolve any untyped numeric coverage `REVIEW`. Local edits
   preserve unrelated existing styles/layout. These checks do not replace the
   structural, formula, recalculation, and Excel-open validation steps.
+
+- **Verify header definitions.** Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` against the sheet list and header inventory. Match every planned address, field name, message and display flag to the packed workbook. Independently review `required_prompts` against ambiguous fields, custom metrics and adjustable parameters. Confirm each definition matches the actual formula and scope, especially for identical labels in different tables. In Excel, select representative headers, move to a data cell and verify filters, drop-down choices and input restrictions. Compare affected rules to the original during edits. Report static-only coverage if selection behavior could not be tested.
 
 - **Verify displayed values after recalculation.** Follow `format.md` sections 1.6 and 5 for new workbooks, redesigns and unified formatting. On supported Windows installations, check numeric cells in an isolated read-only Excel session and reopen the fitted file to verify the result. Investigate persistent runs of hash signs by sheet and address, including negative date/time values and incompatible formats. Literal text such as `####` and formula errors such as `#REF!` require separate handling. If Excel is unavailable or the package triggers high-risk protection, disclose the static-only check and any gaps in formula caches. Strict style checks include width estimates, which cannot confirm Excel rendering.
 

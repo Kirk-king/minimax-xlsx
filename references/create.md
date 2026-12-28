@@ -35,8 +35,8 @@ Before touching any file, internalize these rules:
 3. **Style and output contract**: Apply `format.md` section 1.5. Center ordinary field headers, left-align table names and business groups, and choose page alignment by layer and visible body width.
    Every effective cell is vertically centered. Detail
    body cells have four pale borders, white or no fill and no stripes. Use field-specific numeric formats and
-   zero notes by default. Put units in headers and business remarks in a normal
-   field; add only necessary header interpretation. Keep cells unmerged.
+   default to zero legacy notes. Put units in headers and business remarks in a normal
+   field. Give ambiguous headers an Excel data validation input message per `format.md` section 4.1. Keep cells unmerged.
    Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
 
 4. **Validate before delivery**: Run `xlsx_fit_widths.py` on the packed draft. Check its output with `ooxml_check.py`,
@@ -71,12 +71,11 @@ Define the full structure on paper before touching any XML:
 - **Style choices**: each field's business type and format (number, percent,
   explicit integer, year/index, date/datetime, text/identifier)
 - **Cross-sheet links**: which sheets pull data from other sheets
-- **Notes**: omit by default; only necessary interpretation that fields, units,
-  data, and formulas cannot express belongs in a small number of header notes
+- **Field definitions**. Review the actual headers in each block. Declare `header_prompts` for ambiguous fields, special metrics and adjustable parameters. List required addresses in `required_prompts`. Check denominators, exceptions, units and affected outputs against the business rules and formulas. Keep legacy notes separate.
 
 Write the temporary UTF-8 generation spec described in `format.md`, covering every
 sheet and every detail column. This spec drives output checks; omit `notes` or
-use `{}` unless a necessary note has been identified. Put units in headers, e.g.
+use `{}` unless the user requested legacy notes. Put units in headers, e.g.
 `金额（元）`, and preserve source business remarks in a filterable remarks field.
 Keep the detail body to its table; do not add titles, source/explanation rows,
 decorative blanks, or unsolicited summaries.
@@ -223,8 +222,7 @@ Copy the bundled `sheet1.xml` for each new sheet. Replace its example headers, r
 
 Prefer `xl/sharedStrings.xml` for repeated text values such as headers and labels;
 cells reference them by 0-based index. Valid `inlineStr` cells are also supported,
-including identifier fields. Do not add explanatory rows. Default to zero notes;
-necessary interpretation may use a header note, while business remarks stay fields.
+including identifier fields. Keep business remarks in filterable fields. Write field definitions as header input messages and omit extra explanatory rows.
 
 **Recommended workflow**: collect ALL text you need first, write the complete table once,
 then fill in indices while writing worksheet XML. This avoids re-counting indices mid-way.
@@ -293,6 +291,8 @@ schema order. Common order for generated sheets:
 <cols>...</cols>              <!-- optional; before sheetData -->
 <sheetData>...</sheetData>
 <autoFilter ref="D5:K104"/>   <!-- optional; after sheetData -->
+<dataValidations>...</dataValidations> <!-- input messages and existing validation rules -->
+<hyperlinks>...</hyperlinks> <!-- optional; after dataValidations -->
 <pageMargins .../>
 <legacyDrawing r:id="..."/>  <!-- if notes exist; helper maintains this -->
 ```
@@ -482,9 +482,17 @@ The `$` character needs no XML escaping — write it literally.
 
 ### Step 8 — Pack and Validate
 
-**Optional notes**: skip this step when the spec omits `notes` or all note mappings
-are empty; do not create empty comments/VML parts. Only if necessary notes were
-selected, write them after cells exist and before packing:
+**Header input messages**
+
+After writing the headers and input restrictions, run the helper on the unpacked draft. Use a single address for each field within `header_ranges` or the first row of `table_range`. Preserve existing messages, filters and validation rules. Inspect conflicts before changing a shared validation range.
+
+```bash
+python3 SKILL_DIR/scripts/xlsx_add_prompts.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
+```
+
+**Optional legacy notes**
+
+Skip this step when the spec omits `notes` or all note mappings are empty. Avoid empty comments/VML parts. Write explicitly requested legacy notes after cells exist and before packing.
 
 ```bash
 python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
@@ -556,7 +564,8 @@ Run through this list before handing the file to the user:
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
 - [ ] Verify `titles_inspected` against the actual headings, check title placement per `format.md` section 1.5 and center ordinary field headers. All effective cells
   are vertically centered; units are in headers and source remarks remain fields
-- [ ] Default output has no notes; any selected notes are necessary and match the
+- [ ] Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` to the sheet and field inventory. Test header selection in Excel, including repeated blocks. Check that filters, drop-down lists and input limits still work. If Excel is unavailable, describe which checks were static.
+- [ ] Default output has no legacy notes. Any requested notes match the
   spec. Review duplicate explanations or data-column-wide notes without automatic
   deletion. Empty note specs create no comments/VML parts
 - [ ] All `<font><name val="...">` values in `styles.xml` are `楷体`
@@ -633,7 +642,7 @@ def col_number(s: str) -> int:
 - Do NOT hardcode any calculated value — use `<f>` formulas for every derived number
 - Do NOT deliver without structural, formula, and spec-driven style checks
 - Do NOT add merged titles, colored detail-body fills/stripes, or explanation rows;
-  respect each title's block boundaries and default to zero notes
+  respect each title's block boundaries and default to zero legacy notes
 - Do NOT put `<autoFilter>` before `<sheetData>` in worksheet XML
 - Do NOT generate Chinese labels from Python code piped through PowerShell/stdin
 - Do NOT deliver a workbook with `??` font names or mojibake text

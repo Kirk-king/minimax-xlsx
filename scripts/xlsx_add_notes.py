@@ -242,13 +242,20 @@ def add_notes(directory: Path, spec: dict, replace: bool = False, author: str = 
                 comment_list.removeChild(old)
             comment = node(comments, comment_list, S, "comment", {"ref": address, "authorId": author_names.index(author)})
             tx = node(comments, comment, S, "text")
-            node(comments, tx, S, "t", {"xml:space": "preserve"}, content)
+            run = node(comments, tx, S, "r")
+            props = node(comments, run, S, "rPr")
+            node(comments, props, S, "rFont", {"val": "楷体"})
+            node(comments, props, S, "sz", {"val": "11"})
+            node(comments, run, S, "t", {"xml:space": "preserve"}, content)
             row, col = cell_position(address)
             if (row, col) not in positions:
+                lines = sum(max(1, (len(s) + 16) // 17) for s in content.split("\n"))
+                height = max(105, 18 * (lines + 2))
+                span = max(7, (height + 11) // 12)
                 shape_number += 1
                 shape = node(drawing, drawing.documentElement, V, "v:shape", {
                     "id": f"_x0000_s{shape_number}", "type": "#_x0000_t202",
-                    "style": "position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:240pt;height:105pt;z-index:1;visibility:hidden",
+                    "style": f"position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:240pt;height:{height}pt;z-index:1;visibility:hidden",
                     "fillcolor": "#ffffe1", "o:insetmode": "auto"})
                 node(drawing, shape, V, "v:fill", {"color2": "#ffffe1"})
                 node(drawing, shape, V, "v:shadow", {"on": "t", "color": "black", "obscured": "t"})
@@ -258,8 +265,8 @@ def add_notes(directory: Path, spec: dict, replace: bool = False, author: str = 
                 client = node(drawing, shape, X, "x:ClientData", {"ObjectType": "Note"})
                 node(drawing, client, X, "x:MoveWithCells")
                 node(drawing, client, X, "x:SizeWithCells")
-                left, top = min(col + 1, 16379), min(row, 1048568)
-                node(drawing, client, X, "x:Anchor", text=f"{left}, 15, {top}, 2, {left+4}, 15, {top+7}, 2")
+                left, top = min(col + 1, 16379), min(row, 1048575 - span)
+                node(drawing, client, X, "x:Anchor", text=f"{left}, 15, {top}, 2, {left+4}, 15, {top+span}, 2")
                 node(drawing, client, X, "x:AutoFill", text="False")
                 node(drawing, client, X, "x:Row", text=str(row))
                 node(drawing, client, X, "x:Column", text=str(col))

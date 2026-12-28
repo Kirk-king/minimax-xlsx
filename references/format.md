@@ -1,7 +1,7 @@
 # Workbook Formatting & Output Standards
 
-This is the single source of truth for output layout, styles, field formats, and
-cell notes. Apply it to newly generated workbooks and to explicitly requested redesigns or formatting unification. For a local data/formula
+This is the single source of truth for output layout, styles, field formats,
+header input messages and cell notes. Apply it to newly generated workbooks and to explicitly requested redesigns or formatting unification. For a local data/formula
 edit, preserve unrelated formatting, existing titles, and layout. Hiding gridlines
 is a view-level delivery setting, so it applies to every delivered workbook,
 including local edits.
@@ -16,7 +16,7 @@ including local edits.
 | Worksheet-layer colors | Follow the fixed palette below. Explicit user style overrides take priority. |
 | Detail body | White or no fill with four thin `#E6E8E9` edges. Do not alternate row/column colors, add review-highlighting backgrounds, or introduce stripes through table styles or conditional formatting. |
 | Wrapping | No automatic wrapping unless requested. Use suitable column widths and row heights. |
-| Notes | Default to zero notes. Add only necessary header interpretation that cannot be expressed by the fields, units, data, or formulas; write each explanation once per table. Do not add explanatory rows or sheets. |
+| Field definitions | Use Excel data validation input messages on the relevant field headers. Review each table independently (section 4). Default to zero legacy notes. Keep explanatory rows out of the data. |
 | Gridlines | Hidden on every worksheet: `<sheetView showGridLines="0" .../>`, so Excel/WPS 视图 → 网格线 is unchecked. Applies to new, reformatted, and edited deliverables; keep gridlines visible only on an explicit user request. |
 | Merging | Keep cells unmerged. Reserve cross-column centering for eligible page titles and grouped fields. |
 
@@ -60,7 +60,8 @@ including local edits.
 - 第 3 行按需放链接，优先 D3、E3，安排返回目录、所属主表、参数或本页说明。没有目标留空。内部跳转用 `<hyperlink ref="D3" location="'目录'!D5"/>` 并写清可读的链接文字。目录条目、说明区的返回入口可在对应位置。转义表名中的单引号和 XML 特殊字符。确保主要链接都在左上冻结交叉区，纵横滚动可见。
 - 同时冻结顶部和左侧关键标识列。单表明细冻结字段行，常用 F6（前五列、前五行）。多个区块字段不一致时只固定导航和总标题，避免滚动后上一区块的字段指向下一区块。依列宽、标识列数和可见空间调节。向右或向下滚动时仍能读到关键内容。
 - 横排独立表之间留白色空列（参考宽度 5.5 字符），纵排独立表间留一个白色空行。字段、边框、筛选、表名各自止于该表边界。多表独立筛选用各自的 Excel Table。保留真实业务分组，去掉冗余空行和灰色分隔带。数据区域内包括空值、末列、折叠及隐藏块都需显式保留四边 `thin`、`#E6E8E9`，检查末行和末列。
-- 每段说明对齐相关区块或指标所在行，放在右侧两列白边之外的灰底，用正常 11 磅，长说明拆成短句分行，预留足够列宽。较远说明在顶部设跳转，右侧设返回。禁止小字脚注、主体内插说明行或集中注释页。原始逐笔备注仍保留在原字段。临时试算可放右侧，共用或影响主表的假设纳入参数，紧邻单项结果的输入可就地保留。单位进表头，普通批注默认零，必要的口径只解释一次，保留用户原有信息。
+- 来源、期间、业务背景及整体假设对齐相关区块，在右侧两列白边之外的灰底显示。使用正常 11 磅，长说明拆成短句分行，预留足够列宽。较远说明在顶部设跳转，右侧设返回。禁止小字脚注、主体内插说明行或集中注释页。原始逐笔备注仍保留在原字段。临时试算可放右侧，共用或影响主表的假设纳入参数，紧邻单项结果的输入可就地保留。
+- 字段定义用第 4 节的表头输入信息，单位直接写进表头。多个工作表共用的复杂规则可在口径表维护，相关表头保留能独立理解的短定义。工作簿有目录且使用了提示时，可在目录里写一次“选中字段表头可查看指标定义”。保留用户已有的提示、批注和备注。
 
 ### 1.3 行高与字体
 
@@ -291,7 +292,22 @@ Use eight-digit ARGB literals consistently (`FF000000` black, `FF0000FF` blue,
 prefix; do not describe it as transparent. Audit the effective color when an
 existing file uses theme/indexed colors instead of literal RGB.
 
-## 4. Generation Specification and Notes
+## 4. 生成规格、字段定义与批注
+
+新建、明确重构或统一格式时，先逐个区块核对字段含义，再选择需要定义的表头。没有固定覆盖比例。
+
+| 字段 | 处理原则 | 提示内容 |
+|---|---|---|
+| 日期、仓库名称、订单号等基础字段 | 含义明确时省略 | 如存在多个日期口径，先将表头改为具体业务名称 |
+| 收入、成本、单价等常见金额 | 有歧义时必须添加 | 是否含税、计价单位、折扣或退款范围 |
+| 毛利率、单均成本等衍生指标 | 原则上添加 | 计算依据、分子和分母、特殊汇总及零值处理 |
+| 有效订单、准时履约等特殊统计口径及自定义指标 | 必须添加 | 纳入和排除条件、去重范围、统计期间 |
+| 可调参数 | 必须添加 | 参数含义、取值条件和影响的计算结果 |
+| 同名不同口径的字段 | 各自添加 | 写明本表的统计对象和粒度，不能按字段名机械复用 |
+
+只给字段表头设置提示，选中即可查看。相同指标在多个独立区块出现时，逐块核实并在各自表头附上定义。不要把提示复制到数据行、合计行或导航，不额外添加标记、批注角标、颜色或说明行。
+
+标题用字段名称。正文尽量在 30 个汉字以内，保留影响理解的条件。比如“及时率”可写“按期完成数÷应履约数。确认改约后按新约定判断。”仅在规则和公式确实支持时采用这一口径。无法核实的条件列为待确认项，禁止编造定义。
 
 Create a UTF-8 JSON spec in the task's temporary `work/` area before generating
 or unifying a workbook. It is an implementation aid, not an extra user-facing
@@ -311,12 +327,16 @@ spec has no `notes` property (an empty `notes` object is also allowed).
       ],
       "header_ranges": ["D7:F7"], "data_ranges": ["D8:F8"], "navigation_ranges": ["D3"],
       "key_total_ranges": ["D9:F9"],
+      "header_prompts": {"F7": "本项目金额÷全部项目金额。全部项目金额为零时留空。"},
+      "required_prompts": ["F7"],
       "cell_types": {"E8": "number", "F8": "percent", "E9": "number", "F9": "percent"}
     },
     {
       "name": "参数 - 单价", "layer": "参数", "kind": "detail",
       "table_range": "D5:E7", "input_ranges": ["E6:E7"],
       "width_roles": {"E": "unit_price"},
+      "header_prompts": {"E5": "每件商品的结算单价。调整后按该项目的件数重新计算金额。"},
+      "required_prompts": ["E5"],
       "columns": {
         "D": {"type": "text", "header": "项目"},
         "E": {"type": "number", "header": "单价（元）"}
@@ -325,6 +345,8 @@ spec has no `notes` property (an empty `notes` object is also allowed).
     {
       "name": "附表 - 订单明细", "layer": "附表", "kind": "detail",
       "table_range": "D5:F7", "navigation_ranges": ["D3:E3"], "side_ranges": ["I5:J7"],
+      "header_prompts": {"F5": "本单按期完成件数÷应履约件数。客户确认改约后按新约定时间判断。"},
+      "required_prompts": ["F5"],
       "columns": {
         "D": {"type": "text", "header": "订单号"},
         "E": {"type": "number", "header": "金额（元）"},
@@ -351,18 +373,21 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 - `width_groups` 列出同类等宽组，例如 `[["F","G","H"],["J","K"]]`。个别超大金额列留在组外。不要把空白间隔、不同单位或右侧说明编入同组。省略时在同一表头范围内识别连续的数字月份（如 1月、2月或 2026-01、2026-02），仅对相同指标的普通金额列自动等宽。超过组内宽度中位数 35% 且多出 6 个字符以上的列单独扩宽。传入空数组可关闭自动分组。
 - `width_padding` 按页指定 `2` 或 `3` 个字符的内容余量。省略时按第 1.6 节处理。
 
-- `notes`: optional mapping from cell address to the exact necessary note text.
-  Omit it or use `{}` by default. Include only notes that pass the necessity rule
-  in section 1. Do not repeat a shared explanation down a column. Keep business
-  remarks, source data, and formulas in their normal cells.
+- `notes` 仅用于需保留或用户明确要求的传统批注，默认省略或用 `{}`。保留逐笔备注、源数据及公式所在的单元格。
 - Do not invent unsupported spec options such as a per-column `format` override.
   Explicit user exceptions need a separately documented and verified check.
 
-### 4.1 Write notes only when needed
+### 4.1 选中表头查看字段定义
 
-For an ambiguous metric that cannot be fully explained in its header/data/formula,
-one optional header note could be `"notes": {"F5": "客户确认改约的订单，按改约后的约定时间判断是否及时。"}`.
-This is an example of an exception, not a default note to copy into every file.
+- 每页 `header_prompts` 逐格填写正文，键为 `table_range` 首行或 `header_ranges` 中具体的表头地址。标题自动取实际表头的固定文字，避免空白和公式表头。正文须提供标题之外的信息。必备字段的地址列入 `required_prompts`，每个地址均须有对应正文。没有需解释的字段时写 `"header_prompts": {}, "required_prompts": []`。历史规格省略 `header_prompts` 的页不计入提示检查覆盖数。
+- 选中后在原位置展示整条定义，禁止给表头添加跳转、另设右侧定义副本或集中注释页。已有表头链接与选择操作冲突时保留原链接，报告地址。原有顶部导航照常使用。
+- 标题上限 32，正文上限 255，按 UTF-16 代码单元计。正文超过 60 个半角显示单位（约 30 个汉字）或超过两行触发可读性复核。尽量使用短句，核对最后一行，保留必要条件，禁止截断或用省略号。字符数和文本回读仅用于预检，若未看到实际弹窗须说明。Excel 数据验证输入信息无法在文件中指定字体和大小。表内说明、备注字段、新建传统批注用楷体 11 磅，不更改用户系统字体。
+- 完成表头、筛选及原有录入限制后，在临时解包目录运行第 5 节的 `xlsx_add_prompts.py`。普通表头使用 Excel 数据验证的输入信息，允许任何值，选中时显示标题和正文。切换单元格即可收起，无需宏、传统批注或额外的批注图形。
+- 已有单格验证且没有输入提示时，工具只补提示，保留取值条件、下拉列表和报错规则。已开启且标题、正文完全一致时重复运行不改写。遇到不同的原有提示、覆盖目标格的多格规则、重叠规则或扩展验证时，保留原设置，按脚本给出的工作表和地址核对影响。局部修改不自动为整本文件补提示。
+
+### 4.2 传统批注
+
+字段定义使用选中表头时出现的输入信息。传统批注单独处理，默认不新增。
 
 When the spec has no notes or all note mappings are empty, skip the notes helper
 and do not create empty comments/VML parts. Only when notes have been selected,
@@ -383,16 +408,15 @@ within the user's request.
 In Microsoft 365 the traditional single-cell annotation is called a Note;
 threaded Comments are a separate feature.
 
-The earlier workflow checked whether notes were written correctly without checking
-whether they were necessary. Prevent recurrence by starting with zero notes and
-reviewing repeated explanations or notes covering an entire data column. These
-checks raise `REVIEW` only; they do not delete notes or impose a note-count quota.
+Review repeated legacy notes and notes covering an entire data column. These
+checks raise `REVIEW` only. They preserve existing notes and impose no quota.
 
 ## 5. Pack and Verify
 
-以下命令用于新建、明确重构或全表统一格式。先打包到临时文件，再用新的工作簿路径和规格路径接收调整结果。实际交付前，对这两个配套文件执行检查。
+以下命令用于新建、明确重构或全表统一格式。先写入表头提示并打包到临时文件，再用新的工作簿路径和规格路径接收调整结果。实际交付前，对这两个配套文件执行检查。
 
 ```bash
+python3 SKILL_DIR/scripts/xlsx_add_prompts.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
 python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/work/draft.xlsx
 python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
@@ -416,7 +440,7 @@ ZIP; fix the reported package error and rerun it. Read style audit errors, warni
 just the exit status. `--spec` warnings return exit 2 / `REVIEW`, requiring the
 listed checks. Conditional formatting or named table styles may require actual
 Excel inspection to establish effective fills. Without a spec, a style scan
-cannot establish intended field types, table boundaries, headers, or required notes.
+cannot establish intended field types, table boundaries, headers, required input messages or selected notes.
 
 Pre-delivery checks:
 
@@ -438,7 +462,9 @@ Pre-delivery checks:
 - [ ] 复核 D5、A 和 B 两列灰底、左 1 列和上 1 行白边、右 2 列和下 10 行白边及其四角。检查白边外恢复灰底，打印范围只含主体。独立表之间留白，右侧说明与行对应。核对每区块四边框、末列、空值、隐藏块及筛选范围。
 - [ ] 核对普通数据行继承默认高度，无连续过矮数据行。实际打开检查字号、按钮、长字段和数字显示。静态审计仅覆盖声明区域，不能代替这些检查。
 
-- [ ] No notes were added by default. Any selected notes are necessary, match the
+- [ ] 核对 `prompt_sheets` 与工作表数，`prompts_expected` 和 `prompts_verified` 与计划的提示格数一致。按各区块的实际字段复核必备项是否漏列，查验标题、正文、位置、显示开关及原有验证。脚本无法替代业务口径复核。
+- [ ] 在桌面 Excel 中选中代表性表头查看定义，再切换到普通数据格。核对同名字段在不同区块的含义、原有下拉和输入限制，以及筛选操作。仅做静态检查时说明未验证的交互行为。
+- [ ] No legacy notes were added by default. Any selected notes are necessary, match the
   spec's text/position, and do not repeat the same explanation across the table.
   Review duplicate explanations or notes covering an entire data column; do not
   automatically delete existing notes. Empty note specs create no comments/VML parts.

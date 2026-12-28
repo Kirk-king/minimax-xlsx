@@ -440,7 +440,7 @@ def _validate_spec(spec):
     for item in spec["sheets"]:
         if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
                 "navigation_ranges", "side_ranges", "data_ranges", "titles", "input_ranges",
-                "width_roles", "width_groups", "width_padding"}:
+                "width_roles", "width_groups", "width_padding", "header_prompts", "required_prompts"}:
             raise ValueError("Unknown or malformed sheet spec fields")
         name = item.get("name")
         if not isinstance(name, str) or not name or name in by_name:
@@ -517,6 +517,7 @@ def _validate_spec(spec):
             if item["kind"] == "detail" and not _within(ref, normalized["bounds"]):
                 raise ValueError(f"{name}!{ref}: detail notes must be inside table_range")
         normalized["notes"] = notes
+        _validate_prompts(normalized)
         by_name[name] = normalized
     if any("layer" in item for item in by_name.values()) and not all("layer" in item for item in by_name.values()):
         raise ValueError("Declare layer for every sheet in a standard layout")
@@ -539,6 +540,123 @@ def _cell_text(cell, shared):
             raise ValueError(f"Invalid shared string index: {index}")
         return shared[index]
     return value
+
+
+def _prompt_text(value, limit, location):
+    if (not isinstance(value, str) or not value.strip() or value != value.strip()
+            or re.search(r"[\x00-\x09\x0b-\x1f\ufffe\uffff]", value)
+            or len(value.encode("utf-16-le")) // 2 > limit):
+        raise ValueError(f"{location}: expected nonempty text up to {limit} UTF-16 units")
+    return value
+
+
+def _validate_prompts(sheet):
+    name = sheet["name"]
+    mapping = sheet.get("header_prompts", {})
+    required = sheet.get("required_prompts", [])
+    if not isinstance(mapping, dict):
+        raise ValueError(f"{name}: header_prompts must map header addresses to text")
+    if (not isinstance(required, list) or any(not isinstance(r, str) for r in required)
+            or len(set(required)) != len(required)):
+        raise ValueError(f"{name}: required_prompts must list distinct header addresses")
+    missing = set(required) - mapping.keys()
+    if missing:
+        raise ValueError(f"{name}: missing required header prompts at {sorted(missing)}")
+    spans = list(sheet["header_ranges"])
+    if "bounds" in sheet:
+        a, b, c, _ = sheet["bounds"]
+        spans.append((a, b, c, b))
+    for ref, body in mapping.items():
+        if not isinstance(ref, str) or not any(_within(ref, span) for span in spans):
+            raise ValueError(f"{name}!{ref}: input messages belong on individual field headers")
+        _prompt_text(body, 255, f"{name}!{ref}")
+
+
+def prompt_title(sheet, ref, cells, shared):
+    name = sheet["name"]
+    cell = cells.get(ref)
+    if cell is None or cell.find(NSP + "f") is not None or cell.get("t") not in ("s", "inlineStr", "str"):
+        raise ValueError(f"{name}!{ref}: expected a literal header, not an empty or calculated cell")
+    title = _prompt_text(_cell_text(cell, shared), 32, f"{name}!{ref} title")
+    if "bounds" in sheet and _within(ref, sheet["bounds"]):
+        field = sheet["columns"][_col_name(_cell_position(ref)[0])]
+        if title != field["header"]:
+            raise ValueError(f"{name}!{ref}: prompt header differs from the declared field name")
+    if title == sheet["header_prompts"][ref]:
+        raise ValueError(f"{name}!{ref}: a definition must add information beyond its title")
+    return title
+
+
+X14 = "{http://schemas.microsoft.com/office/spreadsheetml/2009/9/main}"
+XM = "{http://schemas.microsoft.com/office/excel/2006/main}"
+
+
+def prompt_rules(root, sheet):
+    """Index only targeted headers. Never expand a validation covering whole columns."""
+    name = sheet["name"]
+    hits = {ref: [] for ref in sheet["header_prompts"]}
+    for link in root.findall(f"{NSP}hyperlinks/{NSP}hyperlink"):
+        block = _range(link.get("ref", "").replace("$", ""))
+        for ref in hits:
+            if _within(ref, block):
+                raise ValueError(f"{name}!{ref}: existing hyperlink conflicts with in-place selection")
+    groups = root.findall(NSP + "dataValidations")
+    if len(groups) > 1:
+        raise ValueError(f"{name}: duplicate dataValidations sections")
+    for group in groups + root.findall(".//" + X14 + "dataValidations"):
+        extension = group.tag == X14 + "dataValidations"
+        rules = group.findall((X14 if extension else NSP) + "dataValidation")
+        if "count" in group.attrib and int(group.get("count")) != len(rules):
+            raise ValueError(f"{name}: invalid dataValidations count")
+        if _truth(group.get("disablePrompts")) and (hits or not extension):
+            raise ValueError(f"{name}: worksheet input messages disabled")
+        for rule in rules:
+            raw = rule.findtext(XM + "sqref", "") if extension else rule.get("sqref", "")
+            ranges = [_range(part.replace("$", "")) for part in raw.split()]
+            if not ranges:
+                raise ValueError(f"{name}: missing validation range")
+            for ref, matches in hits.items():
+                if any(_within(ref, bounds) for bounds in ranges):
+                    if extension or ranges != [_range(ref)]:
+                        raise ValueError(f"{name}!{ref}: conflicts with shared or extended validation {raw}")
+                    matches.append(rule)
+                    if len(matches) > 1:
+                        raise ValueError(f"{name}!{ref}: multiple rules target a single header")
+    return {ref: matches[0] if matches else None for ref, matches in hits.items()}
+
+
+def _audit_prompts(root, sheet, cells, shared, issue, summary):
+    if "header_prompts" not in sheet:
+        return  # old specifications remain readable
+    prompts = sheet["header_prompts"]
+    summary["prompt_sheets"] += 1
+    summary["prompts_expected"] += len(prompts)
+    name = sheet["name"]
+    if not prompts:
+        return
+    try:
+        rules = prompt_rules(root, sheet)
+    except ValueError as exc:
+        issue("prompt_conflict", str(exc), name)
+        return
+    for ref, body in prompts.items():
+        try:
+            title = prompt_title(sheet, ref, cells, shared)
+        except ValueError as exc:
+            issue("prompt_header", str(exc), name, ref)
+            continue
+        rule = rules[ref]
+        if rule is None:
+            issue("prompt_missing", "Missing input message on declared header", name, ref)
+        elif not _truth(rule.get("showInputMessage")):
+            issue("prompt_hidden", "Enable the input message when selecting this header", name, ref)
+        elif rule.get("promptTitle") != title or rule.get("prompt") != body:
+            issue("prompt_mismatch", "Input title or definition differs from the header or spec", name, ref)
+        else:
+            summary["prompts_verified"] += 1
+            if column_widths.display_units(body) > 60 or body.count("\n") > 1:
+                issue("prompt_length", "Shorten the message without losing meaning and check the last line in Excel",
+                      name, ref, warning=True)
 
 
 def _has_content(cell, shared):
@@ -794,6 +912,7 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
         results["summary"]["palette_headers"] = 0
         results["summary"]["palette_totals"] = 0
         results["summary"]["palette_inputs"] = 0
+        results["summary"].update(prompt_sheets=0, prompts_expected=0, prompts_verified=0)
         results["summary"].update(width_mode="static" if strict_delivery else "not_checked",
                                   width_sheets=0, width_columns=0, width_numeric_cells=0, width_uncached=0)
         results["summary"]["titles_inspected"] = 0
@@ -868,6 +987,7 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
                             issue("automatic_wrap", "Automatic wrapping must be disabled", name, ref)
             results["summary"]["sheets_inspected"] += 1
             if sheet_spec:
+                _audit_prompts(root, sheet_spec, cells, shared, issue, results["summary"])
                 if layout:
                     _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
                     results["summary"]["layout_sheets"] += 1

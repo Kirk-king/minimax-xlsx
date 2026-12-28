@@ -152,12 +152,10 @@ are `0.00%`. See `format.md` for the template index table.
   Use `horizontal="centerContinuous"` across eligible page titles and grouped field spans only
   (`format.md` section 1.5). Write text in the first cell only. Do not create `<mergeCells>`.
 - Detail body starts at D5 with data from D6. Follow `format.md` for layer, white margins, gray exterior, third-row navigation, right-side context and row heights. Inherit `defaultRowHeight="14.2"` for detail.
-- Default to zero notes; units go in headers and business remarks stay filterable
-  fields. A necessary header interpretation may be written once per table through
-  `xlsx_add_notes.py UNPACKED --spec SPEC.json`; skip it when `notes` is absent or
-  empty, with no empty comments/VML parts. Validate selected notes with
-  `style_audit.py FILE.xlsx --spec SPEC.json --strict-delivery --json`. Review duplicate explanations
-  and data-column-wide notes; do not automatically delete existing notes.
+- Units go in headers. Business remarks stay in filterable fields. Use
+  `xlsx_add_prompts.py UNPACKED --spec SPEC.json` to apply `header_prompts` after writing headers and validation rules. List required addresses in `required_prompts`.
+- A new unrestricted header uses `<dataValidation type="none" sqref="F5" allowBlank="1" showInputMessage="1" showErrorMessage="0" promptTitle="及时率" prompt="按期完成件数÷应履约件数。改约按确认后的时间计算。"/>`. Add it to the sheet's `dataValidations` container after conditional formatting and before hyperlinks. Keep the count accurate. Preserve existing validation criteria and messages.
+- Default to zero legacy notes. Skip `xlsx_add_notes.py` when `notes` is absent or empty. Avoid empty comments/VML parts. Check prompts and selected legacy notes with `style_audit.py FILE.xlsx --spec SPEC.json --strict-delivery --json`. Preserve existing notes.
 
 ---
 

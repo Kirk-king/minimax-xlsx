@@ -20,11 +20,15 @@ Do NOT use this path for creating a brand-new workbook from scratch. For that, s
 **Formatting scope**: A local data/formula edit preserves unrelated existing styles,
 merges, titles, and layout. When the user explicitly requests formatting to be
 unified, apply the title hierarchy and scope in `format.md` section 1.5, centered field headers, vertical centering,
-type-specific formats, white or unfilled detail data with four pale borders, zero new notes by default,
-and unmerged title ranges. For explicit redesigns, plan old and new coordinates before moving anything. Apply `format.md` sections 1 and 4. Keep the user’s template when specified. Align notes beside their blocks, retain original remarks as fields and preserve the values of moved cells. Update all affected formulas (including absolute and shared references), defined names, validation, filters, tables, conditional formatting, links, chart sources, drawing anchors, print areas and panes. Recalculate and compare records, key results and links with the original. Do not rename or move unrelated sheets during a local edit.
+type-specific formats, white or unfilled detail data with four pale borders, zero new legacy notes by default,
+and unmerged title ranges. For explicit redesigns, plan old and new coordinates before moving anything. Apply `format.md` sections 1 and 4. Keep the user’s template when specified. Align block context beside its source, retain original remarks as fields and preserve the values of moved cells. Update all affected formulas (including absolute and shared references), defined names, validation, filters, tables, conditional formatting, links, chart sources, drawing anchors, print areas and panes. Recalculate and compare records, key results and links with the original. Do not rename or move unrelated sheets during a local edit.
 
 Do not automatically clean up existing notes. Inspect nonempty existing merge
 ranges before converting; never discard contents to remove a merge.
+
+**Header input messages**
+
+Inventory existing input messages and validations before moving fields. Preserve the original message text, error alerts, validation criteria, formulas and drop-down behavior. Map moved field definitions to the new header cells and update the spec addresses. A local edit leaves unrelated prompts and validation ranges in place. If a target conflicts with an existing message or shared rule, inspect that rule and preserve its scope. Do not delete it or copy a header definition across data rows. See `format.md` section 4.1.
 
 For a local edit, check the affected values and dependent formula displays after recalculation. Widen only authorized columns that need space. Preserve unrelated column widths, titles, number formats and units. Skip whole-workbook fitting for local edits. Report any unresolved `####` by sheet and cell.
 
@@ -32,8 +36,9 @@ For a whole-workbook formatting-unification task, write the temporary spec in
 `format.md`, covering every sheet and detail column, then run:
 
 ```bash
-# Optional: run only when the spec contains necessary notes.
+# Optional legacy notes only.
 python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
+python3 SKILL_DIR/scripts/xlsx_add_prompts.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
 python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/work/draft.xlsx
 python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
@@ -44,9 +49,11 @@ python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 
 Use fresh temporary paths for both outputs. Verify widths and page title alignment against the fitted spec per `format.md` sections 1.6 and 5. Preserve the original workbook.
 
+Compare each affected validation rule with the original, allowing for intentional address changes. Verify the header input messages against the field inventory. Test filter arrows, drop-down choices and invalid-entry handling in an unsaved Excel session when available.
+
 The first command is optional: skip it when `notes` is absent or empty. Do not
 create empty comments/VML parts. For standard layouts, place necessary source/period context in the gray area beyond both right margin columns; do not add notes for routine formats, simple formulas, or operation/
-validation records. Do not add an explanation sheet.
+validation records. Use the 口径 sheet only for complex rules shared across tables.
 
 Keep the structural/formula and actual Excel-open checks below. The notes helper
 does not silently overwrite different existing note text; retain it in the

@@ -98,11 +98,9 @@ For an inline chat explanation, the following organization may be used when usef
 ### Additional Notes  — formula NaN, encoding issues, caveats
 ```
 
-For Excel deliverables, follow `format.md`, not the narrative layout above. Use D5 headers and D6 records for the detail body, with gray exterior, white margins, top navigation and nearby right-side explanations. Default to zero notes. Put units in headers and preserve business
-remarks as a normal filterable field. Add a header note only for necessary
-interpretation that cannot be expressed through fields/data/formulas, once per
-table. Keep source and period by the relevant block. Include layer, layout ranges and field types in the
-spec before writing (omit `notes` or use `{}` by default) and use
+For Excel deliverables, follow `format.md`. Use D5 headers and D6 records for the detail body, with gray exterior, white margins, top navigation and nearby right-side explanations. Default to zero legacy notes. Put units in headers and preserve business
+remarks as a normal filterable field. Use Excel input messages to define ambiguous fields, custom metrics and adjustable parameters in each table. Confirm each definition against the data and formulas. Keep source and period by the relevant block. Include layer, layout ranges, field types, `header_prompts` and `required_prompts` in the
+spec before writing (omit `notes` or use `{}` by default). Run `xlsx_add_prompts.py` on the unpacked draft and use
 `style_audit.py --spec ... --strict-delivery --json` after packaging.
 
 **Numeric display**: general numbers `1,234,567.89`; percentages `12.35%`; explicitly

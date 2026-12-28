@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.5**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.6**。
 
-[下载 v1.5 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.5/minimax-xlsx-v1.5.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.6 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.6/minimax-xlsx-v1.6.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -25,6 +25,24 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 > $minimax-xlsx 生成一份订单毛利测算表。用 3 笔示例订单，分别列出订单号、收入、成本、毛利和毛利率。主表汇总结果，附表保留明细，用公式计算，添加返回主表和查看明细的链接。
 
 新建或明确要求统一格式时，主体默认从 D5 开始。A、B 两列为灰底，C 列和第 4 行各留一道白边。主体右侧留 2 列白边，下方留 10 行白边。第 3 行从 D3 放导航，冻结顶部和左侧标识列。说明放在两列白边外的灰底，打印范围仅含主体。普通明细行继承默认行高，数据格使用极浅细框。局部修改已有文件时保留无关的内容和布局。
+
+## 选中表头查看定义
+
+字段解释在原位置弹出，表头不添加跳转链接。工作簿里的说明和新建传统批注采用楷体 11 磅。Excel 自己绘制输入信息浮窗，其字体和尺寸由客户端决定。正文尽量控制在 30 个汉字以内，验收时核对最后一行。
+
+在桌面 Excel 中单击有定义的表头文字，或用方向键选中该单元格，即可查看“数据验证”中的输入信息。切换到其他单元格后提示收起。筛选箭头仍用于筛选。提示无需宏，沿用原来的表头配色，不加问号、星号或批注角标。
+
+例如，上述订单表的“毛利率”可以显示“毛利÷收入。合计按毛利总额÷收入总额计算，收入为零时留空。”生成时应核实计算和空值处理与定义一致。订单号等含义明确的字段通常无需提示。
+
+特殊口径、自定义指标、可调参数及同名异义字段在各自表头解释。数据来源和区块说明放在右侧灰底，跨表共用的复杂规则可收入口径表，逐笔备注保留为可筛选字段。详见[字段定义与生成规格](references/format.md)。
+
+生成时，在工作表规格的 `header_prompts` 中按表头地址填写正文，把必备地址列入 `required_prompts`。完成单元格和录入规则后，在打包前对临时工作目录执行以下命令。
+
+```sh
+python scripts/xlsx_add_prompts.py unpacked --spec spec.json
+```
+
+写入前核对已有输入提示、下拉列表和取值限制。遇到冲突时保留原设置并检查对应单元格。局部编辑只处理授权范围。
 
 ## 工作表配色
 
@@ -74,7 +92,7 @@ Windows 上安装桌面 Excel 和 `pywin32` 后，工具可调用独立的 Excel
 - [读取与分析](references/read-analyze.md)支持 XLSX、XLSM、CSV 和 TSV。大型工作簿先读取元数据，再按范围提取。
 - [交付检查](references/validate.md)分别核对文件结构、公式和样式。格式审计使用随任务生成的 JSON 规格，字段和示例见[格式说明第 4 节](references/format.md)。静态检查无法确认业务口径或实际重算结果。
 
-在调整后的文件上执行 `python scripts/style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json`，同时检查静态列宽。核对 `mode` 为 `delivery`，`layout_sheets` 和 `palette_sheets` 均等于工作表数。仅有页签色、表头退回灰色或缺少对应分隔线都会报错。历史文件可按原规则单独复核，局部编辑只处理授权范围内的列。
+在调整后的文件上执行 `python scripts/style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json`，同时检查表头提示和静态列宽。核对 `mode` 为 `delivery`，`layout_sheets`、`palette_sheets`、`width_sheets` 和 `prompt_sheets` 均等于工作表数。对照字段清单核实 `prompts_expected` 和 `prompts_verified`。仅有页签色、表头退回灰色或缺少对应分隔线都会报错。历史文件可按原规则单独复核，局部编辑只处理授权范围内的列。
 
 在技能目录中运行以下命令可检查安装。第一条运行自动化测试，第二条检查当前环境是否支持 LibreOffice 重算。
 
