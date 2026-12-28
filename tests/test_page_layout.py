@@ -142,6 +142,26 @@ class TitleTests(unittest.TestCase):
     def test_page_center_and_left_table_with_white_trailing_cells(self):
         self.check()
 
+    def test_titles_have_one_subject(self):
+        for ref in ["D5", "D6"]:
+            node = self.cell(ref).find(f"{Q}is/{Q}t")
+            for sep in ["  ·  ", "｜", " | ", "—", " - ", " / ", "／", "\n", "  ", " ", "："]:
+                with self.subTest(ref=ref, sep=sep):
+                    node.text = "订单毛利测算" + sep + "模拟数据"
+                    self.check("segmented_title")
+            node.text = "订单毛利测算（模拟数据）"
+            self.check("segmented_title")
+            node.text = "订单毛利测算"
+        self.check()
+
+    def test_title_preserves_units_dates_and_english_names(self):
+        for text in ["单价（元/件）", "2025–2026年订单收入", "2025-01-01 - 2025-03-31",
+                     "2026/01 销售额", "2025年1月—2025年3月", "人效（件/人）", "08:30–12:30",
+                     "Gross Profit Forecast", "P/L Analysis", "SKU 毛利测算"]:
+            with self.subTest(text=text):
+                self.cell("D5").find(f"{Q}is/{Q}t").text = text
+                self.check()
+
     def test_role_specific_alignment_cannot_be_redefined_in_default_spec(self):
         self.heading(6, "table", 20, 19, "center")
         self.check("title_role_alignment", "header_font_weight_or_size")

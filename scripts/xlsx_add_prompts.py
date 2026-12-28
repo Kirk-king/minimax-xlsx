@@ -48,6 +48,9 @@ def _protected(rule):
 
 def _prepare(root, sheet, shared):
     prompts = sheet["header_prompts"]
+    for ref, raw in audit.misplaced_prompts(root, sheet):
+        raise ValueError(f"{sheet['name']}!{ref}: existing non-header input message ({raw}) retained. "
+                         "Review before adding header definitions.")
     rules = audit.prompt_rules(root, sheet)
     cells = {}
     for row in root.iter(Q + "row"):

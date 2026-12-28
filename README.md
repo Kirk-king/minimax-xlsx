@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.6**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.7**。
 
-[下载 v1.6 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.6/minimax-xlsx-v1.6.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.7 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.7/minimax-xlsx-v1.7.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -30,7 +30,7 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 
 字段解释在原位置弹出，表头不添加跳转链接。工作簿里的说明和新建传统批注采用楷体 11 磅。Excel 自己绘制输入信息浮窗，其字体和尺寸由客户端决定。正文尽量控制在 30 个汉字以内，验收时核对最后一行。
 
-在桌面 Excel 中单击有定义的表头文字，或用方向键选中该单元格，即可查看“数据验证”中的输入信息。切换到其他单元格后提示收起。筛选箭头仍用于筛选。提示无需宏，沿用原来的表头配色，不加问号、星号或批注角标。
+在桌面 Excel 中单击有定义的表头文字，或用方向键选中该单元格，即可查看“数据验证”中的输入信息。移到明细、公式、合计或参数输入格时，定义收起，内容格不再弹出备注。筛选、下拉选项、取值限制和无效输入报错照常使用。提示无需宏，沿用原来的表头配色，不加问号、星号或批注角标。
 
 例如，上述订单表的“毛利率”可以显示“毛利÷收入。合计按毛利总额÷收入总额计算，收入为零时留空。”生成时应核实计算和空值处理与定义一致。订单号等含义明确的字段通常无需提示。
 
@@ -60,7 +60,9 @@ python scripts/xlsx_add_prompts.py unpacked --spec spec.json
 
 每种类型单独编号，例如 `分表1 - 区域毛利`、`分表2 - 产品毛利`。同类只有一张时省略序号，例如 `主表 - 经营汇总`。
 
-## 标题对齐
+## 标题内容与对齐
+
+表内每个标题只写一个主题。例如，标题写“订单毛利测算”，在右侧灰底说明区另写“模拟数据”。不使用间隔号、竖线、斜线、空格或换行拼接标题和说明。页签仍按上面的规则命名。
 
 每张工作表最多放一个整页标题。目录、主表和分表默认居中，主体可见宽度估算超过 1,200 像素时改为左对齐。填报、参数、测算、校验和口径页的整页标题左对齐。附表和单表明细直接从字段行开始。
 

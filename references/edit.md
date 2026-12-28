@@ -30,6 +30,8 @@ ranges before converting; never discard contents to remove a merge.
 
 Inventory existing input messages and validations before moving fields. Preserve the original message text, error alerts, validation criteria, formulas and drop-down behavior. Map moved field definitions to the new header cells and update the spec addresses. A local edit leaves unrelated prompts and validation ranges in place. If a target conflicts with an existing message or shared rule, inspect that rule and preserve its scope. Do not delete it or copy a header definition across data rows. See `format.md` section 4.1.
 
+When redesigning titles, keep one subject per cell and preserve accompanying information in separate fields or in the right margin. Keep sheet names intact unless renaming is in scope. When removing repeated selection messages within the requested area, retain the definition on its field header. Disable only the input message on content cells, including totals and parameter inputs. Preserve validation formulas, bounds, drop-downs and error alerts. Check for shared ranges before making changes.
+
 For a local edit, check the affected values and dependent formula displays after recalculation. Widen only authorized columns that need space. Preserve unrelated column widths, titles, number formats and units. Skip whole-workbook fitting for local edits. Report any unresolved `####` by sheet and cell.
 
 For a whole-workbook formatting-unification task, write the temporary spec in

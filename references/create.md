@@ -65,13 +65,14 @@ Define the full structure on paper before touching any XML:
 
 - Plan layers, matching tab and in-sheet colors, directory threshold, opening tab and names using `format.md` section 1.1. Write `layer` for each sheet in the spec. Declare all field headers, report totals in `key_total_ranges` and editable data in `input_ranges`. For 参数 and 填报 declare an empty array only when read-only.
 - Plan the D5 body, two gray columns A:B, white column C, white row 4, two white columns on the right, ten white rows below, frozen links from D3, right-side notes, block spacing and print area. D5 holds detail headers and D6 begins data. Follow `format.md` sections 1.2–1.5 for heights and borders.
+- Give each in-sheet title one subject. Split independent subjects into separate cells and use field headers for metrics. Place data status, period and source in the gray area beside the block. Never append them to a title with separators, spaces or line breaks. Keep the tab naming convention in `format.md` section 1.1.
 - Plan column widths per `format.md` sections 1.6 and 4. Use `width_roles` for unit prices or large amounts, `width_groups` for comparable columns such as monthly amounts, and `width_padding` for a per-sheet reserve of 2 or 3 characters. Keep percentage columns and exceptional amounts outside ordinary amount groups.
 
 - **String inventory**: collect all text labels you will need in sharedStrings
 - **Style choices**: each field's business type and format (number, percent,
   explicit integer, year/index, date/datetime, text/identifier)
 - **Cross-sheet links**: which sheets pull data from other sheets
-- **Field definitions**. Review the actual headers in each block. Declare `header_prompts` for ambiguous fields, special metrics and adjustable parameters. List required addresses in `required_prompts`. Check denominators, exceptions, units and affected outputs against the business rules and formulas. Keep legacy notes separate.
+- **Field definitions**. Review the actual headers in each block. Declare `header_prompts` for ambiguous fields, special metrics and adjustable parameters. List required addresses in `required_prompts`. Check denominators, exceptions, units and affected outputs against the business rules and formulas. Keep legacy notes separate. Bind the input message to the individual field header only. Keep data, formulas, totals and editable inputs free of selection messages. Retain validation criteria, drop-downs and invalid-entry alerts.
 
 Write the temporary UTF-8 generation spec described in `format.md`, covering every
 sheet and every detail column. This spec drives output checks; omit `notes` or
@@ -564,7 +565,7 @@ Run through this list before handing the file to the user:
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
 - [ ] Verify `titles_inspected` against the actual headings, check title placement per `format.md` section 1.5 and center ordinary field headers. All effective cells
   are vertically centered; units are in headers and source remarks remain fields
-- [ ] Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` to the sheet and field inventory. Test header selection in Excel, including repeated blocks. Check that filters, drop-down lists and input limits still work. If Excel is unavailable, describe which checks were static.
+- [ ] Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` to the sheet and field inventory. Test header selection in Excel, including repeated blocks. Move to records, formula results, totals and editable inputs. Confirm the definition closes without another message. Verify filters, drop-down lists, input limits and invalid-entry alerts. If Excel is unavailable, describe which checks were static.
 - [ ] Default output has no legacy notes. Any requested notes match the
   spec. Review duplicate explanations or data-column-wide notes without automatic
   deletion. Empty note specs create no comments/VML parts

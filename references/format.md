@@ -103,6 +103,10 @@ including local edits.
 
 ### 1.5 标题层级及对齐边界
 
+表内每个标题只写一个主题。整页标题、独立表名、业务分组、多级字段分类和侧栏标题均适用。禁止用长句、间隔号、竖线、斜线、破折号、空格或换行拼接多个主题、层级或附注。独立主题分格，层级由行列体现，指标各用字段表头。数据性质、来源和期间在对应区块右侧灰底另列，单位写入字段表头。
+
+例如，整页标题写“订单毛利测算”，右侧说明写“模拟数据”。英文名称内必要的空格、日期范围、复合单位按原义书写。工作表页签仍遵循第 1.1 节，如 `分表1 - 账单与毛利核对`。
+
 先判断名称描述的范围。同一页只有一个表格时，按用途保留一个名称即可。无需为凑层级重复页签名、添加标题或自动编号。说明、日期、单位分别放在对应位置。各级标题和字段均为黑色加粗，垂直居中。
 
 | 用途与 `titles[].role` | 默认水平对齐与范围 | 字号 / 行高（磅） |
@@ -305,7 +309,7 @@ existing file uses theme/indexed colors instead of literal RGB.
 | 可调参数 | 必须添加 | 参数含义、取值条件和影响的计算结果 |
 | 同名不同口径的字段 | 各自添加 | 写明本表的统计对象和粒度，不能按字段名机械复用 |
 
-只给字段表头设置提示，选中即可查看。相同指标在多个独立区块出现时，逐块核实并在各自表头附上定义。不要把提示复制到数据行、合计行或导航，不额外添加标记、批注角标、颜色或说明行。
+只给字段表头设置提示，选中即可查看。相同指标在多个独立区块出现时，逐块核实并在各自表头附上定义。禁止把提示复制到任一内容格或导航，不额外添加标记、批注角标、颜色或说明行。
 
 标题用字段名称。正文尽量在 30 个汉字以内，保留影响理解的条件。比如“及时率”可写“按期完成数÷应履约数。确认改约后按新约定判断。”仅在规则和公式确实支持时采用这一口径。无法核实的条件列为待确认项，禁止编造定义。
 
@@ -381,6 +385,8 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 
 - 每页 `header_prompts` 逐格填写正文，键为 `table_range` 首行或 `header_ranges` 中具体的表头地址。标题自动取实际表头的固定文字，避免空白和公式表头。正文须提供标题之外的信息。必备字段的地址列入 `required_prompts`，每个地址均须有对应正文。没有需解释的字段时写 `"header_prompts": {}, "required_prompts": []`。历史规格省略 `header_prompts` 的页不计入提示检查覆盖数。
 - 选中后在原位置展示整条定义，禁止给表头添加跳转、另设右侧定义副本或集中注释页。已有表头链接与选择操作冲突时保留原链接，报告地址。原有顶部导航照常使用。
+- 选中明细、计算结果、合计、填报或参数输入格时，表头提示收起，内容格不弹备注。即使只涉及一个格，也不要为它设置选中提示或跳转到说明区。下拉、筛选、取值条件和非法输入后的报错独立保留。逐笔业务备注仍作为可筛选字段。
+- 生成时将表头提示和内容格验证分开。例如，E6 是参数表头，E7 是输入格。定义只绑定 `sqref="E6"`。E7 的验证保留原条件和报错，设 `showInputMessage="0"`。禁止将定义写到 `E6:E7` 或整列。局部编辑保留授权范围外的原有消息和批注。
 - 标题上限 32，正文上限 255，按 UTF-16 代码单元计。正文超过 60 个半角显示单位（约 30 个汉字）或超过两行触发可读性复核。尽量使用短句，核对最后一行，保留必要条件，禁止截断或用省略号。字符数和文本回读仅用于预检，若未看到实际弹窗须说明。Excel 数据验证输入信息无法在文件中指定字体和大小。表内说明、备注字段、新建传统批注用楷体 11 磅，不更改用户系统字体。
 - 完成表头、筛选及原有录入限制后，在临时解包目录运行第 5 节的 `xlsx_add_prompts.py`。普通表头使用 Excel 数据验证的输入信息，允许任何值，选中时显示标题和正文。切换单元格即可收起，无需宏、传统批注或额外的批注图形。
 - 已有单格验证且没有输入提示时，工具只补提示，保留取值条件、下拉列表和报错规则。已开启且标题、正文完全一致时重复运行不改写。遇到不同的原有提示、覆盖目标格的多格规则、重叠规则或扩展验证时，保留原设置，按脚本给出的工作表和地址核对影响。局部修改不自动为整本文件补提示。
@@ -448,7 +454,7 @@ Pre-delivery checks:
   has a declared type and the table range covers the complete output; report
   numeric values/formulas are covered by `columns` or per-cell `cell_types`.
 - [ ] 核对 `palette_headers`、`palette_totals`、`palette_inputs` 与实际字段、合计和可编辑单元格数量。逐页复核表头、页签、标题底线与合计上边线。默认验收要求 `mode=delivery`。历史规格、未提供规格及个人指定样式分别标为 `legacy`、`scan`、`override`，仅检查已覆盖范围。带层级但未开启严格交付的复核标为 `layered`。
-- [ ] 核对 `titles_inspected` 与实际标题清单，确保新建时 `legacy_titles_inspected` 为 0。逐项检查第 1.5 节的范围、对齐、字号、行高及字段居中。全表垂直居中，无自动换行。
+- [ ] 核对 `titles_inspected` 与实际标题清单，确保新建时 `legacy_titles_inspected` 为 0。脚本以 `segmented_title` 报告常见拼接形式。逐项回读标题，复核单一主题和移出的信息，禁止直接截断。按第 1.5 节检查范围、对齐、字号、行高和字段居中。全表垂直居中，无自动换行。
 - [ ] General numbers, percentages, explicit integers, dates, timestamps, years,
   ordinals, and identifiers use the respective formats and underlying types.
 - [ ] Detail records use white or no fill with no alternating banding or conditional
@@ -463,7 +469,8 @@ Pre-delivery checks:
 - [ ] 核对普通数据行继承默认高度，无连续过矮数据行。实际打开检查字号、按钮、长字段和数字显示。静态审计仅覆盖声明区域，不能代替这些检查。
 
 - [ ] 核对 `prompt_sheets` 与工作表数，`prompts_expected` 和 `prompts_verified` 与计划的提示格数一致。按各区块的实际字段复核必备项是否漏列，查验标题、正文、位置、显示开关及原有验证。脚本无法替代业务口径复核。
-- [ ] 在桌面 Excel 中选中代表性表头查看定义，再切换到普通数据格。核对同名字段在不同区块的含义、原有下拉和输入限制，以及筛选操作。仅做静态检查时说明未验证的交互行为。
+- [ ] 严格交付检查核对实际验证范围，包括跨格、多段和扩展验证。即使 `header_prompts` 为空或省略，表头外启用的非空选中提示仍会触发 `non_header_prompt`。按地址核对提示范围，保留验证条件、下拉和报错。
+- [ ] 在桌面 Excel 中选中代表性表头，再移到明细、公式、合计和输入格，确认定义收起且没有新的备注弹出。逐块核对同名字段的含义，并复核筛选、下拉、录入限制和报错。仅做静态检查时说明未验证的交互行为。
 - [ ] No legacy notes were added by default. Any selected notes are necessary, match the
   spec's text/position, and do not repeat the same explanation across the table.
   Review duplicate explanations or notes covering an entire data column; do not

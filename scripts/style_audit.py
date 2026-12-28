@@ -315,6 +315,21 @@ def _intersects(a, b):
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
+def _segmented_title(text):
+    """Flag joined captions without splitting dates, units or ordinary English words."""
+    text = text.strip()
+    # A numeric interval belongs to the subject. Unit ratios such as 元/件 and
+    # compact Latin terms such as P/L also have a meaningful internal slash.
+    text = re.sub(r"(\d[年月日季度]?) *[-–—/／:] *(?=\d)", r"\1", text)
+    unit = r"(?:元|[A-Z]{3}|件|单|票|箱|吨|天|月|年|人|小时|平米|平方米|千克|公斤|kg|m²|m³)"
+    text = re.sub(unit + r"[/／]" + unit, "单位", text)
+    return bool(re.search(
+        r"\S\s*(?:[·•‧|｜丨—–\\:：;；]|\s[-/／]|[-/／]\s|[-_]{2,})\s*\S"
+        r"|\S(?:\s{2,}|[\r\n\t\u3000])\S"
+        r"|[\u3400-\u9fff][ /／_-][\u3400-\u9fff]"
+        r"|[（(【\[]\s*(?:模拟数据|示例数据|测试数据|仅供参考)\s*[）)】\]]", text))
+
+
 def _title_spec(sheet):
     """Validate declared spans independently of the styles being audited."""
     name, body = sheet["name"], sheet["body"]
@@ -550,6 +565,14 @@ def _prompt_text(value, limit, location):
     return value
 
 
+def _field_headers(sheet):
+    spans = list(sheet["header_ranges"])
+    if "bounds" in sheet:
+        a, b, c, _ = sheet["bounds"]
+        spans.append((a, b, c, b))
+    return spans
+
+
 def _validate_prompts(sheet):
     name = sheet["name"]
     mapping = sheet.get("header_prompts", {})
@@ -562,10 +585,7 @@ def _validate_prompts(sheet):
     missing = set(required) - mapping.keys()
     if missing:
         raise ValueError(f"{name}: missing required header prompts at {sorted(missing)}")
-    spans = list(sheet["header_ranges"])
-    if "bounds" in sheet:
-        a, b, c, _ = sheet["bounds"]
-        spans.append((a, b, c, b))
+    spans = _field_headers(sheet)
     for ref, body in mapping.items():
         if not isinstance(ref, str) or not any(_within(ref, span) for span in spans):
             raise ValueError(f"{name}!{ref}: input messages belong on individual field headers")
@@ -591,6 +611,46 @@ X14 = "{http://schemas.microsoft.com/office/spreadsheetml/2009/9/main}"
 XM = "{http://schemas.microsoft.com/office/excel/2006/main}"
 
 
+def _validation_rules(root, name, require_enabled):
+    """Read ordinary and x14 rules without expanding sqref into individual cells."""
+    groups = root.findall(NSP + "dataValidations")
+    if len(groups) > 1:
+        raise ValueError(f"{name}: duplicate dataValidations sections")
+    for group in groups + root.findall(".//" + X14 + "dataValidations"):
+        extension = group.tag == X14 + "dataValidations"
+        rules = group.findall((X14 if extension else NSP) + "dataValidation")
+        if "count" in group.attrib and int(group.get("count")) != len(rules):
+            raise ValueError(f"{name}: invalid dataValidations count")
+        disabled = _truth(group.get("disablePrompts"))
+        if disabled and require_enabled:
+            raise ValueError(f"{name}: worksheet input messages disabled")
+        for rule in rules:
+            raw = rule.findtext(XM + "sqref", "") if extension else rule.get("sqref", "")
+            ranges = [_range(part.replace("$", "")) for part in raw.split()]
+            if not ranges:
+                raise ValueError(f"{name}: missing validation range")
+            yield rule, raw, ranges, extension, disabled
+
+
+def misplaced_prompts(root, sheet):
+    """Find actual selection messages even if the spec omitted header_prompts."""
+    headers = _field_headers(sheet)
+    content = sheet["data_ranges"] + sheet["key_total_ranges"] + sheet["input_ranges"]
+    for rule, raw, ranges, _, disabled in _validation_rules(root, sheet["name"], False):
+        if disabled or not _truth(rule.get("showInputMessage")):
+            continue
+        if not (rule.get("promptTitle") or rule.get("prompt")):
+            continue  # A list or error alert alone does not open an input message.
+        for span in ranges:
+            a, b, c, d = span
+            overlap = next((box for box in content if _intersects(span, box)), None)
+            if overlap:
+                a, b = max(a, overlap[0]), max(b, overlap[1])
+            elif any(x <= a <= c <= z and y <= b <= d <= w for x, y, z, w in headers):
+                continue
+            yield f"{_col_name(a)}{b}", raw
+
+
 def prompt_rules(root, sheet):
     """Index only targeted headers. Never expand a validation covering whole columns."""
     name = sheet["name"]
@@ -600,28 +660,14 @@ def prompt_rules(root, sheet):
         for ref in hits:
             if _within(ref, block):
                 raise ValueError(f"{name}!{ref}: existing hyperlink conflicts with in-place selection")
-    groups = root.findall(NSP + "dataValidations")
-    if len(groups) > 1:
-        raise ValueError(f"{name}: duplicate dataValidations sections")
-    for group in groups + root.findall(".//" + X14 + "dataValidations"):
-        extension = group.tag == X14 + "dataValidations"
-        rules = group.findall((X14 if extension else NSP) + "dataValidation")
-        if "count" in group.attrib and int(group.get("count")) != len(rules):
-            raise ValueError(f"{name}: invalid dataValidations count")
-        if _truth(group.get("disablePrompts")) and (hits or not extension):
-            raise ValueError(f"{name}: worksheet input messages disabled")
-        for rule in rules:
-            raw = rule.findtext(XM + "sqref", "") if extension else rule.get("sqref", "")
-            ranges = [_range(part.replace("$", "")) for part in raw.split()]
-            if not ranges:
-                raise ValueError(f"{name}: missing validation range")
-            for ref, matches in hits.items():
-                if any(_within(ref, bounds) for bounds in ranges):
-                    if extension or ranges != [_range(ref)]:
-                        raise ValueError(f"{name}!{ref}: conflicts with shared or extended validation {raw}")
-                    matches.append(rule)
-                    if len(matches) > 1:
-                        raise ValueError(f"{name}!{ref}: multiple rules target a single header")
+    for rule, raw, ranges, extension, _ in _validation_rules(root, name, bool(hits)):
+        for ref, matches in hits.items():
+            if any(_within(ref, bounds) for bounds in ranges):
+                if extension or ranges != [_range(ref)]:
+                    raise ValueError(f"{name}!{ref}: conflicts with shared or extended validation {raw}")
+                matches.append(rule)
+                if len(matches) > 1:
+                    raise ValueError(f"{name}!{ref}: multiple rules target a single header")
     return {ref: matches[0] if matches else None for ref, matches in hits.items()}
 
 
@@ -987,6 +1033,10 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
                             issue("automatic_wrap", "Automatic wrapping must be disabled", name, ref)
             results["summary"]["sheets_inspected"] += 1
             if sheet_spec:
+                if strict_delivery:
+                    for ref, raw in misplaced_prompts(root, sheet_spec):
+                        issue("non_header_prompt", f"Selection message outside field headers ({raw}). "
+                              "Keep validation constraints, lists and error alerts.", name, ref)
                 _audit_prompts(root, sheet_spec, cells, shared, issue, results["summary"])
                 if layout:
                     _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
@@ -1214,6 +1264,8 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
     centered = set()
     for title_range, role, align in titles:
         left = f"{_col_name(title_range[0])}{title_range[1]}"
+        if _segmented_title(_cell_text(cells.get(left), shared)):
+            issue("segmented_title", "Use a single subject. Move scope or status to a separate note.", name, left)
         wanted = "centerContinuous" if align == "center" and title_range[0] != title_range[2] else align
         for ref in _refs(title_range):
             if ref == left or align == "center":
