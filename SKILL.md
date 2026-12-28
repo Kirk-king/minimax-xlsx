@@ -3,7 +3,7 @@ name: minimax-xlsx
 description: 用于实际 Excel 或电子表格文件的读取、分析、生成、编辑、修复和验收，包括 XLSX、XLSM、CSV 和 TSV。仅讨论公式或在对话中展示 Markdown 表格时无需加载。
 license: MIT
 metadata:
-  version: "1.4"
+  version: "1.5"
   category: productivity
   sources:
     - ECMA-376 Office Open XML File Formats
@@ -23,10 +23,12 @@ Match the requested operation. Read-only questions need no output file. For CSV/
 - 模板字段表头依次用 44、45、46、47，目录用 18。整页标题及多级字段分类白底，整段同色细底线。合计行同色上边线，含空白格。标题对齐、合计和输入的样式编号见 `references/format.md` 第 3.1 节。
 - 主体从 D5 开始，明细 D5 表头、D6 起记录。左侧 A、B 两列灰底，C 列和第 4 行为白边。主体右侧留 2 列白边，下方留 10 行白边，外围统一灰。第 3 行从 D3 放冻结导航，保留左侧标识列。说明放在右侧两列白边之外的灰底，保留逐笔备注字段。默认零批注。
 - 数据格四边极浅细框，独立表各自收口，白色空列或单行隔开。楷体 11 磅，明细行继承工作表默认行高（本机 14.2 磅），禁止连续超短数据行。全表垂直居中，无合并、自动换行或缩字。
+- **数值完整显示优先。** 按 `references/format.md` 第 1.6 节确定列宽，纳入筛选按钮、负数、公式重算值和加粗合计，普通表预留 2 个字符，测算模型预留 3 个。不得缩字、减少小数位、改用科学计数法或更换单位来消除 `####`。扩宽后重新判断整页标题对齐。
 - 标题按用途对齐，见 `references/format.md` 第 1.5 节。每页最多一个 15 磅整页标题。目录、主表和分表默认居中，主体可见宽度超过 1,200 像素时左对齐。填报、参数、测算、校验、口径左对齐。附表和单表明细省略整页标题。
 - 独立表名 12 磅、业务分组和右侧说明标题 11 磅，各从自己的左边界开始。字段表头 11 磅单元格居中，多级表头的上层分类可在所属字段内居中。标题和字段均黑色加粗，仅需跨列居中时用 `centerContinuous`。
 - 每张表在临时 spec 写 `layer`，明细列逐列列出，报表写 `body_range` 和 `data_ranges`，按 `titles` 逐项声明标题用途、范围和对齐。用 `header_ranges` 或 `table_range` 覆盖字段、`key_total_ranges` 覆盖报表合计、`input_ranges` 覆盖可编辑输入。导航和右侧辅助范围按需声明。
-- 新建和统一格式默认用 `style_audit.py FILE --spec SPEC --strict-delivery --json`。检查 `mode=delivery`、`layout_sheets=palette_sheets=sheets_expected`，按实际清单复核标题、字段、合计和输入覆盖量。漏检、灰色回退或错色应修正后重验。历史检查和指定样式例外须标明适用范围，禁止用例外绕过失败项。
+- 新建、明确重构和统一格式时，按需声明 `width_roles`、`width_groups`、`width_padding`，打包后运行 `xlsx_fit_widths.py` 生成新的临时工作簿和配套规格。Excel 可用时重算、检查并复验各页数值显示。高风险文件或 Excel 不可用时明确说明仅做静态估算。局部编辑只核对和调整授权列。
+- 新建和统一格式默认用 `style_audit.py FILE --spec SPEC --strict-delivery --json`。检查 `mode=delivery`、`layout_sheets=palette_sheets=width_sheets=sheets_expected`，按实际清单复核标题、字段、列宽、合计和输入覆盖量。另查列宽工具的 `excel_verified` 和 `overflow`，静态验收不能证明 Excel 实际显示。漏检、溢出、灰色回退或错色应修正后重验。历史检查和指定样式例外须标明适用范围，禁止用例外绕过失败项。
 
 - General numbers: `#,##0.00`; percentages: `0.00%`; explicit integers: `#,##0`;
   years/ordinals: `0`; dates: `yyyy-mm-dd`; timestamps: `yyyy-mm-dd hh:mm:ss`;
@@ -186,7 +188,7 @@ Headers/titles are black. Aggregation and arithmetic remain black even when thei
 2. **CREATE → XML template**: Copy minimal template, edit XML directly, pack with `xlsx_pack.py`
 3. **EDIT → XML**: Never openpyxl round-trip. Use unpack/edit/pack scripts
 4. **Always produce the output file** — this is the #1 priority
-5. **Validate before delivery**: Run `ooxml_check.py`, `formula_check.py`, and, for new/unified outputs, `style_audit.py --spec ... --strict-delivery --json`. A zero exit only confirms the checks actually performed; it does not prove business/formula correctness. Review coverage and warnings. For new workbooks, use `ooxml_check.py --strict-fonts` when enforcing the default `楷体` font rule.
+5. **Validate before delivery**: Run `ooxml_check.py` and `formula_check.py` on the final workbook. For new or restyled outputs, run `style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json` with the matching post-fit spec. Review coverage, warnings and the separate Excel display result. For new workbooks, use `ooxml_check.py --strict-fonts` when enforcing the default `楷体` font rule.
 6. **Default font for new files**: Use `楷体` as the workbook default font unless the user explicitly specifies otherwise
 7. **No automatic cell wrapping by default**: Do NOT set `wrap_text=True` / `wrapText="1"` for generated spreadsheets unless the user explicitly asks for in-cell wrapping. Prefer suitable column widths and row heights instead. Before delivery, inspect generated files and confirm ordinary non-empty cells do not have automatic wrapping enabled.
 8. **Alignment and layout**: Center field headers, align titles by purpose (section 1.5 of `format.md`) and center all effective cells vertically. New/unified outputs use no merged ranges. Keep detail records together inside the body. Default to zero notes; add only necessary header interpretation, keep units in headers and business remarks in fields. Local edits preserve unrelated existing layout and notes.
@@ -204,7 +206,8 @@ python3 SKILL_DIR/scripts/ooxml_check.py file.xlsx --allow-gridlines # skip the 
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/work/         # set showGridLines="0" on every worksheet
 python3 SKILL_DIR/scripts/formula_check.py file.xlsx --json         # formula validation
 python3 SKILL_DIR/scripts/formula_check.py file.xlsx --report      # standardized report
-python3 SKILL_DIR/scripts/style_audit.py file.xlsx --spec spec.json --strict-delivery --json # output contract audit
+python3 SKILL_DIR/scripts/xlsx_fit_widths.py draft.xlsx --spec spec.json --output fitted.xlsx --out-spec fitted.json --json
+python3 SKILL_DIR/scripts/style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json # includes static width checks
 python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/work/ --spec spec.json # only when notes are needed
 python3 SKILL_DIR/scripts/xlsx_unpack.py in.xlsx /tmp/work/         # unpack for XML editing
 python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/work/ out.xlsx          # repack after editing

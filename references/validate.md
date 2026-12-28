@@ -8,7 +8,7 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
 
 - **Output contract checks accompany formula checks.** For new workbooks and
   explicit formatting-unification tasks, follow `format.md` and run
-  `style_audit.py file.xlsx --spec output-spec.json --strict-delivery --json`. Require `mode=delivery` and full `palette_sheets` and `layout_sheets` coverage.
+  `style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json` on the fitted workbook and matching spec. Require `mode=delivery` and full `palette_sheets` and `layout_sheets` coverage.
   Compare `palette_headers`, `palette_totals` and `palette_inputs` to the planned cell counts.
   Verify the layer-specific field fills, header and title bottom rules, total top rules and tabs even on detail sheets.
   Check `titles_inspected`
@@ -24,6 +24,8 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
   through `cell_types` and resolve any untyped numeric coverage `REVIEW`. Local edits
   preserve unrelated existing styles/layout. These checks do not replace the
   structural, formula, recalculation, and Excel-open validation steps.
+
+- **Verify displayed values after recalculation.** Follow `format.md` sections 1.6 and 5 for new workbooks, redesigns and unified formatting. On supported Windows installations, check numeric cells in an isolated read-only Excel session and reopen the fitted file to verify the result. Investigate persistent runs of hash signs by sheet and address, including negative date/time values and incompatible formats. Literal text such as `####` and formula errors such as `#REF!` require separate handling. If Excel is unavailable or the package triggers high-risk protection, disclose the static-only check and any gaps in formula caches. Strict style checks include width estimates, which cannot confirm Excel rendering.
 
 - **Never declare PASS without running `formula_check.py` first.** Visual inspection of a spreadsheet is not validation.
 - **Structural checks include the gridline rule.** Run `ooxml_check.py` on every delivered workbook: each worksheet's `<sheetView>` must set `showGridLines="0"` (视图 → 网格线 unchecked). `xlsx_hide_gridlines.py` fixes an unpacked workbook; `--allow-gridlines` is only for an explicit user request to keep gridlines visible. `xlsx_pack.py` applies the same rule before packing.
@@ -707,14 +709,17 @@ The report is invalid (and delivery is blocked) if any of these are missing:
 
 ### Scenario 1: Validate immediately after creating a new file
 
-When `create.md` workflow produces a new xlsx, run validation before any delivery response.
+Use the packed draft and temporary generation spec from `create.md`. Supply new paths for both outputs. If fitting has already run, start with the checks on that fitted workbook.
 
 ```bash
-# Step 1: Static check on the freshly written file
-python3 SKILL_DIR/scripts/formula_check.py /path/to/output.xlsx
+# Fit the draft and verify the resulting workbook and spec together
+python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
+python3 SKILL_DIR/scripts/ooxml_check.py /tmp/work/fitted.xlsx --strict-fonts
+python3 SKILL_DIR/scripts/style_audit.py /tmp/work/fitted.xlsx --spec /tmp/work/fitted.json --strict-delivery --json
+python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 
 # Step 2: Dynamic check (if LibreOffice available)
-python3 SKILL_DIR/scripts/libreoffice_recalc.py /path/to/output.xlsx /tmp/recalculated.xlsx
+python3 SKILL_DIR/scripts/libreoffice_recalc.py /tmp/work/fitted.xlsx /tmp/recalculated.xlsx
 python3 SKILL_DIR/scripts/formula_check.py /tmp/recalculated.xlsx
 ```
 

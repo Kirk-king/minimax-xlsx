@@ -39,8 +39,8 @@ Before touching any file, internalize these rules:
    field; add only necessary header interpretation. Keep cells unmerged.
    Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
 
-4. **Validate before delivery**: Run `ooxml_check.py`,
-   `style_audit.py --spec ... --strict-delivery --json`, and `formula_check.py`, and resolve errors
+4. **Validate before delivery**: Run `xlsx_fit_widths.py` on the packed draft. Check its output with `ooxml_check.py`,
+   `style_audit.py --spec ... --strict-delivery --json` using the matching output spec, and `formula_check.py`. Resolve errors
    and required review items before handing the file to the user.
    `formula_check.py` does not catch worksheet child-order/package errors that
    make Excel show a repair prompt.
@@ -65,6 +65,7 @@ Define the full structure on paper before touching any XML:
 
 - Plan layers, matching tab and in-sheet colors, directory threshold, opening tab and names using `format.md` section 1.1. Write `layer` for each sheet in the spec. Declare all field headers, report totals in `key_total_ranges` and editable data in `input_ranges`. For 参数 and 填报 declare an empty array only when read-only.
 - Plan the D5 body, two gray columns A:B, white column C, white row 4, two white columns on the right, ten white rows below, frozen links from D3, right-side notes, block spacing and print area. D5 holds detail headers and D6 begins data. Follow `format.md` sections 1.2–1.5 for heights and borders.
+- Plan column widths per `format.md` sections 1.6 and 4. Use `width_roles` for unit prices or large amounts, `width_groups` for comparable columns such as monthly amounts, and `width_padding` for a per-sheet reserve of 2 or 3 characters. Keep percentage columns and exceptional amounts outside ordinary amount groups.
 
 - **String inventory**: collect all text labels you will need in sharedStrings
 - **Style choices**: each field's business type and format (number, percent,
@@ -500,7 +501,7 @@ inspection, not silent overwrite.
 
 ```bash
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
-python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /path/to/output.xlsx
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/work/draft.xlsx
 ```
 
 `xlsx_pack.py` will:
@@ -510,12 +511,15 @@ python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /path/to/output.xlsx
    (`--allow-gridlines` skips this only on an explicit user request)
 4. Create the ZIP archive with correct compression
 
-**Validate**:
+**Fit widths and validate**
+
+Use new temporary output paths for both the workbook and the spec. Omit both output options for a read-only check. The default engine uses desktop Excel on supported Windows installations to recalculate and check numeric displays, then verifies the repacked output. Record any static-only fallback. Width changes can move a page title past the 1,200-pixel threshold, so use the matching output spec for final validation.
 
 ```bash
-python3 SKILL_DIR/scripts/ooxml_check.py /path/to/output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py /path/to/output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
-python3 SKILL_DIR/scripts/formula_check.py /path/to/output.xlsx
+python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
+python3 SKILL_DIR/scripts/ooxml_check.py /tmp/work/fitted.xlsx --strict-fonts
+python3 SKILL_DIR/scripts/style_audit.py /tmp/work/fitted.xlsx --spec /tmp/work/fitted.json --strict-delivery --json
+python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 ```
 
 `ooxml_check.py` will:
@@ -546,6 +550,7 @@ Run through this list before handing the file to the user:
 - [ ] `ooxml_check.py` reports 0 errors
 - [ ] Every worksheet hides gridlines (`showGridLines="0"`; 视图 → 网格线 off)
 - [ ] `formula_check.py` reports 0 errors
+- [ ] Check negative values, recalculated amounts, bold totals and filter buttons. Investigate any remaining numeric `####` by sheet and cell. Disclose if only a static estimate was possible.
 - [ ] `style_audit.py --spec ... --strict-delivery --json` reports no unresolved errors/review items;
   read its coverage, including `number_formats_scope`
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations

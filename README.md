@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.4**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.5**。
 
-[下载 v1.4 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.4/minimax-xlsx-v1.4.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.5 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.5/minimax-xlsx-v1.5.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -56,13 +56,25 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 
 例如，主表的“年度订单汇总”可以跨主体居中，下方并排的“订单收入”和“订单成本与毛利”各自靠左。标题不合并单元格。具体范围和校验示例见[格式说明第 1.5、4 节](references/format.md)。
 
+## 列宽与长金额
+
+新建、明确重构或统一格式时，按字段类型、带筛选按钮的表头和格式化后的数据确定列宽，覆盖公式和加粗合计。普通表预留 2 个字符，测算模型预留 3 个。金额列可继续扩宽，保留原有字号、小数位和单位。相邻月份等同类列可以设为等宽。调整后重新判断整页标题是否需要左对齐。
+
+在临时工作区用已打包的工作簿和对应的[生成规格](references/format.md)执行列宽调整。两个输出路径均使用新文件名。省略 `--output` 和 `--out-spec` 可只检查。
+
+```sh
+python scripts/xlsx_fit_widths.py draft.xlsx --spec spec.json --output fitted.xlsx --out-spec fitted.json --json
+```
+
+Windows 上安装桌面 Excel 和 `pywin32` 后，工具可调用独立的 Excel 实例重算，检查数值是否显示为 `####`，并重新打开调整后的文件核对。没有可用的 Excel 或工作簿触发高风险保护时，默认执行静态估算，报告中注明未实测显示。
+
 ## 文件与验证
 
 - [生成](references/create.md)使用 [OOXML 模板](templates/minimal_xlsx) 构建 XLSX。[编辑](references/edit.md)通过解包、局部修改和重新打包处理已有工作簿。
 - [读取与分析](references/read-analyze.md)支持 XLSX、XLSM、CSV 和 TSV。大型工作簿先读取元数据，再按范围提取。
 - [交付检查](references/validate.md)分别核对文件结构、公式和样式。格式审计使用随任务生成的 JSON 规格，字段和示例见[格式说明第 4 节](references/format.md)。静态检查无法确认业务口径或实际重算结果。
 
-新建及全表统一格式使用 `python scripts/style_audit.py 文件.xlsx --spec 规格.json --strict-delivery --json`。核对 `mode` 为 `delivery`，`layout_sheets` 和 `palette_sheets` 均等于工作表数。仅有页签色、表头退回灰色或缺少对应分隔线都会报错。历史文件可按原规则单独复核，局部编辑保留已有配色。
+在调整后的文件上执行 `python scripts/style_audit.py fitted.xlsx --spec fitted.json --strict-delivery --json`，同时检查静态列宽。核对 `mode` 为 `delivery`，`layout_sheets` 和 `palette_sheets` 均等于工作表数。仅有页签色、表头退回灰色或缺少对应分隔线都会报错。历史文件可按原规则单独复核，局部编辑只处理授权范围内的列。
 
 在技能目录中运行以下命令可检查安装。第一条运行自动化测试，第二条检查当前环境是否支持 LibreOffice 重算。
 

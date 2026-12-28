@@ -26,6 +26,8 @@ and unmerged title ranges. For explicit redesigns, plan old and new coordinates 
 Do not automatically clean up existing notes. Inspect nonempty existing merge
 ranges before converting; never discard contents to remove a merge.
 
+For a local edit, check the affected values and dependent formula displays after recalculation. Widen only authorized columns that need space. Preserve unrelated column widths, titles, number formats and units. Skip whole-workbook fitting for local edits. Report any unresolved `####` by sheet and cell.
+
 For a whole-workbook formatting-unification task, write the temporary spec in
 `format.md`, covering every sheet and detail column, then run:
 
@@ -33,10 +35,14 @@ For a whole-workbook formatting-unification task, write the temporary spec in
 # Optional: run only when the spec contains necessary notes.
 python3 SKILL_DIR/scripts/xlsx_add_notes.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
-python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ output.xlsx
-python3 SKILL_DIR/scripts/ooxml_check.py output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/work/draft.xlsx
+python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
+python3 SKILL_DIR/scripts/ooxml_check.py /tmp/work/fitted.xlsx
+python3 SKILL_DIR/scripts/style_audit.py /tmp/work/fitted.xlsx --spec /tmp/work/fitted.json --strict-delivery --json
+python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 ```
+
+Use fresh temporary paths for both outputs. Verify widths and page title alignment against the fitted spec per `format.md` sections 1.6 and 5. Preserve the original workbook.
 
 The first command is optional: skip it when `notes` is absent or empty. Do not
 create empty comments/VML parts. For standard layouts, place necessary source/period context in the gray area beyond both right margin columns; do not add notes for routine formats, simple formulas, or operation/

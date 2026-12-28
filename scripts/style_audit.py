@@ -5,7 +5,8 @@
 --spec JSON checks typed formats, black centered headers, vertical centering,
 typed detail rows, layer palettes and layout, traditional notes, and role-based titles. Every
 worksheet must be listed. No field types are inferred from values/style slots.
-Use --strict-delivery with --spec for a new or restyled workbook.
+Use --strict-delivery with --spec for a new or restyled workbook. This includes
+static column width checks. Verify recalculated displays with xlsx_fit_widths.py.
 Without --spec, structural/font-role checks remain available. Exit codes:
 0 passed; 1 violation/load/spec error; 2 --spec requires review. Conditional
 formatting and unresolved table styling require rendered appearance review.
@@ -23,6 +24,17 @@ import sys
 from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 import zipfile
+
+if __package__:
+    from . import column_widths
+elif __name__ == "__main__" or str(Path(__file__).resolve().parent) in sys.path:
+    import column_widths
+else:
+    # Existing generators also import this script by path, outside a package.
+    import importlib.util
+    _source = importlib.util.spec_from_file_location("column_widths", Path(__file__).with_name("column_widths.py"))
+    column_widths = importlib.util.module_from_spec(_source)
+    _source.loader.exec_module(column_widths)
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 NSP = "{" + NS + "}"
@@ -427,7 +439,8 @@ def _validate_spec(spec):
     by_name = {}
     for item in spec["sheets"]:
         if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
-                "navigation_ranges", "side_ranges", "data_ranges", "titles", "input_ranges"}:
+                "navigation_ranges", "side_ranges", "data_ranges", "titles", "input_ranges",
+                "width_roles", "width_groups", "width_padding"}:
             raise ValueError("Unknown or malformed sheet spec fields")
         name = item.get("name")
         if not isinstance(name, str) or not name or name in by_name:
@@ -479,6 +492,7 @@ def _validate_spec(spec):
             raise ValueError(f"{name}: detail headers are defined only by table_range/columns")
         normalized["inputs_declared"] = "input_ranges" in item
         _layout_spec(normalized)
+        column_widths.validate_options(normalized, _col_name)
         _title_spec(normalized)
         cell_types = item.get("cell_types", {})
         if not isinstance(cell_types, dict):
@@ -506,6 +520,9 @@ def _validate_spec(spec):
         by_name[name] = normalized
     if any("layer" in item for item in by_name.values()) and not all("layer" in item for item in by_name.values()):
         raise ValueError("Declare layer for every sheet in a standard layout")
+    model = any(item.get("layer") in ("测算", "填报", "参数") for item in by_name.values())
+    for item in by_name.values():
+        item.setdefault("width_padding", 3 if model else 2)
     return by_name
 
 
@@ -672,6 +689,70 @@ def _audit_layout(root, name, spec, cells, effective, shared, styles, issue):
                 problem("detail_height", "Let detail rows inherit the default height", f"{_col_name(left)}{y}")
 
 
+def width_plan(package, part, root, spec, date1904):
+    """Collect column defaults, real filter arrows and individual field cells."""
+    left, _, right, _ = spec["body"]
+    fmt = root.find(NSP + "sheetFormatPr")
+    default = float(fmt.get("defaultColWidth", "9.14")) if fmt is not None else 9.14
+    widths = {_col_name(x): default for x in range(left, right + 1)}
+    for col in root.findall(f"{NSP}cols/{NSP}col"):
+        first, last = max(left, int(col.get("min"))), min(right, int(col.get("max")))
+        width = float(col.get("width", default))
+        if not math.isfinite(width) or width < 0:
+            raise ValueError("Invalid worksheet column width")
+        for x in range(first, last + 1):
+            if _truth(col.get("hidden")) or not width:
+                widths.pop(_col_name(x), None)
+            else:
+                widths[_col_name(x)] = width
+    headers = {r for block in spec["header_ranges"] for r in _refs(block)}
+    if "bounds" in spec:
+        a, b, c, _ = spec["bounds"]
+        headers.update(_refs((a, b, c, b)))
+    filters = root.findall(NSP + "autoFilter")
+    parts = root.findall(f"{NSP}tableParts/{NSP}tablePart")
+    if parts:
+        rels = package.relationships(part)
+        for item in parts:
+            rel = rels[item.get(R + "id")]
+            if not rel.get("Type", "").endswith("/table"):
+                raise ValueError("Invalid worksheet table reference")
+            table = package.xml(package.resolve(part, rel))
+            filters.extend(table.findall(NSP + "autoFilter"))
+    filtered = set()
+    for element in filters:
+        if not element.get("ref"):
+            continue
+        a, b, c, _ = _range(element.get("ref").replace("$", ""))
+        hidden = {a + int(node.get("colId")) for node in element.findall(NSP + "filterColumn")
+                  if _truth(node.get("hiddenButton")) or not _truth(node.get("showButton", "1"))}
+        filtered.update(f"{_col_name(x)}{b}" for x in range(a, c + 1) if x not in hidden)
+    return column_widths.WidthPlan(spec, widths, headers, filtered, date1904)
+
+
+def _audit_widths(package, part, root, sheet, cells, effective, shared, book, issue, summary):
+    prop = book.find(NSP + "workbookPr")
+    plan = width_plan(package, part, root, sheet, prop is not None and _truth(prop.get("date1904")))
+    for ref, cell in cells.items():
+        if ref in effective:
+            x, y = _cell_position(ref)
+            plan.add(ref, _col_name(x), x, y, _cell_text(cell, shared), cell.get("t", "n"),
+                     cell.find(NSP + "f") is not None, effective[ref])
+    result = plan.finish()
+    summary["width_sheets"] += 1
+    summary["width_columns"] += result["columns"]
+    summary["width_numeric_cells"] += result["numeric_cells"]
+    summary["width_uncached"] += result["uncached"]
+    for col, item in result["changes"].items():
+        issue("column_too_narrow", f"{col}: width {item['current']:g}, need {item['required']:g}",
+              sheet["name"], item["cell"])
+    for ref, reason in result["errors"].items():
+        issue("numeric_display", reason, sheet["name"], ref)
+    if result["uncached"]:
+        issue("width_uncached", f"{result['uncached']} numeric formulas lack cached values. Verify after recalculation.",
+              sheet["name"], warning=True)
+
+
 def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=False):
     results = {"violations": [], "warnings": [], "summary": {"total_cells_inspected": 0, "formula_cells": 0, "input_cells": 0,
                "sheets_expected": 0, "sheets_inspected": 0, "number_formats_scope": "spec columns and cell_types; uncovered report numbers require review" if spec is not None else "not checked without spec"}}
@@ -713,6 +794,8 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
         results["summary"]["palette_headers"] = 0
         results["summary"]["palette_totals"] = 0
         results["summary"]["palette_inputs"] = 0
+        results["summary"].update(width_mode="static" if strict_delivery else "not_checked",
+                                  width_sheets=0, width_columns=0, width_numeric_cells=0, width_uncached=0)
         results["summary"]["titles_inspected"] = 0
         results["summary"]["legacy_titles_inspected"] = 0
         if layout:
@@ -791,6 +874,9 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
                     _audit_palette(name, sheet_spec, cells, effective, shared, defined, issue,
                                    results["summary"], strict_delivery)
                     results["summary"]["palette_sheets"] += 1
+                    if strict_delivery:
+                        _audit_widths(package, part, root, sheet_spec, cells, effective, shared, book,
+                                      issue, results["summary"])
                 _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue, allow_style_overrides)
                 results["summary"]["titles_inspected"] += len(sheet_spec["titles"])
                 results["summary"]["legacy_titles_inspected"] += len(sheet_spec["title_ranges"])

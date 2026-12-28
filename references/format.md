@@ -137,6 +137,26 @@ single-row merged titles only after verifying their contents; never discard
 values in a merge range. Existing vertical merges need a content-preserving
 layout decision. A local edit must not restructure existing merges.
 
+### 1.6 列宽与数值完整显示
+
+先保证数值完整显示，再依次考虑同类列等宽、页面紧凑和单屏展示。允许横向滚动。下表单位为 Excel 列宽字符，基础宽度是下限。
+
+| 字段 | 基础宽度 | 说明 |
+|---|---:|---|
+| 年份、序号 | 8 | `year`、`index` |
+| 百分比 | 12 | `percent`，含百分号 |
+| 日期 | 14 | `date` |
+| 日期时间 | 20 | `datetime` |
+| 整数、单量 | 14 | `integer`，按业务定义使用 |
+| 单价、单均成本 | 14 | `number`，列用途为 `unit_price` |
+| 常规金额及一般数值 | 16 | `number`，默认列用途为 `amount` |
+| 大额金额 | 20 | `large_amount`，金额绝对值达到 10 亿时也采用大额下限 |
+
+1. 每列取原有列宽、基础宽度、表头所需宽度和数据所需宽度中的最大值。内容宽度包含余量，普通表留 2 个字符，含测算、参数或填报页的工作簿默认留 3 个。留量以内容为基准，重复执行不累加。
+2. 表头计入筛选按钮。数据按格式化后的显示内容计算，覆盖所有数据行、公式重算结果、加粗合计和负数，考虑千分位、小数位、负号、括号和货币符号。跨列标题、导航和右侧说明单独核对，不用它们撑宽主体数据列。
+3. 连续月份的金额列按组等宽，数量级相近的收入、成本、毛利也可同组。金额和百分比分开，个别超大金额列单独扩宽。组内取最大所需宽度。完成后按第 1.5 节复核整页标题，主体可见宽度超过 1,200 像素时改为左对齐并同步规格。
+4. 不缩小已有列宽，不人为设置金额列宽上限。禁止缩小字号、启用 `shrinkToFit`、减少小数位、改用科学计数法或改成万元等单位来消除溢出。无法通过加宽解决时，记录工作表和单元格地址，核对日期时间是否为负值及格式是否适用。
+
 ## 2. Field Types and Number Formats
 
 Choose formats from the field's business definition, source schema, and units.
@@ -296,6 +316,7 @@ spec has no `notes` property (an empty `notes` object is also allowed).
     {
       "name": "参数 - 单价", "layer": "参数", "kind": "detail",
       "table_range": "D5:E7", "input_ranges": ["E6:E7"],
+      "width_roles": {"E": "unit_price"},
       "columns": {
         "D": {"type": "text", "header": "项目"},
         "E": {"type": "number", "header": "单价（元）"}
@@ -323,6 +344,12 @@ spec has no `notes` property (an empty `notes` object is also allowed).
 - `input_ranges` 声明普通数据区的可编辑格，使用蓝字 `#0000FF`，不能包含公式。参数和填报页必须显式声明，只读页可写 `[]`。其他页有可编辑输入也声明。数据区跨页单格直引、结构化直引和名称直引用绿字，计算和汇总公式用黑字。标题和合计保留黑色粗体。
 
 - `navigation_ranges` 只声明第 3 行实际导航，`side_ranges` 只声明右侧两列白边外的实际辅助区。按需省略。辅助区的数字和公式也要列入 `cell_types`，明细页的该字段只允许用于辅助区。
+
+每张工作表可选用以下列宽设置，列标使用 Excel 字母。
+
+- `width_roles` 指定 `number` 列的用途，例如 `{"E":"unit_price","F":"amount","G":"large_amount"}`。此项仅调整基础宽度，保留原有字段类型、精度和单位。
+- `width_groups` 列出同类等宽组，例如 `[["F","G","H"],["J","K"]]`。个别超大金额列留在组外。不要把空白间隔、不同单位或右侧说明编入同组。省略时在同一表头范围内识别连续的数字月份（如 1月、2月或 2026-01、2026-02），仅对相同指标的普通金额列自动等宽。超过组内宽度中位数 35% 且多出 6 个字符以上的列单独扩宽。传入空数组可关闭自动分组。
+- `width_padding` 按页指定 `2` 或 `3` 个字符的内容余量。省略时按第 1.6 节处理。
 
 - `notes`: optional mapping from cell address to the exact necessary note text.
   Omit it or use `{}` by default. Include only notes that pass the necessity rule
@@ -363,13 +390,22 @@ checks raise `REVIEW` only; they do not delete notes or impose a note-count quot
 
 ## 5. Pack and Verify
 
+以下命令用于新建、明确重构或全表统一格式。先打包到临时文件，再用新的工作簿路径和规格路径接收调整结果。实际交付前，对这两个配套文件执行检查。
+
 ```bash
 python3 SKILL_DIR/scripts/xlsx_hide_gridlines.py /tmp/xlsx_work/
-python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/output.xlsx
-python3 SKILL_DIR/scripts/ooxml_check.py /tmp/output.xlsx
-python3 SKILL_DIR/scripts/style_audit.py /tmp/output.xlsx --spec /tmp/work/output-spec.json --strict-delivery --json
-python3 SKILL_DIR/scripts/formula_check.py /tmp/output.xlsx
+python3 SKILL_DIR/scripts/xlsx_pack.py /tmp/xlsx_work/ /tmp/work/draft.xlsx
+python3 SKILL_DIR/scripts/xlsx_fit_widths.py /tmp/work/draft.xlsx --spec /tmp/work/output-spec.json --output /tmp/work/fitted.xlsx --out-spec /tmp/work/fitted.json --json
+python3 SKILL_DIR/scripts/ooxml_check.py /tmp/work/fitted.xlsx
+python3 SKILL_DIR/scripts/style_audit.py /tmp/work/fitted.xlsx --spec /tmp/work/fitted.json --strict-delivery --json
+python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 ```
+
+- `--output` 和 `--out-spec` 必须成对指定，均不得覆盖原件。两者都省略时只检查。局部修改按 `edit.md` 保留无关布局。
+- `--engine auto` 为默认模式。Windows 配备桌面 Excel 和 `pywin32` 时，使用独立只读实例重算，逐表检查实际数值显示。对显示为一串井号的数值试扩列宽，在临时 OOXML 中更新相应列宽和整页标题对齐，重新打包并打开复验。保留原始数据、公式、格式和业务单位。
+- `--engine excel` 要求 Excel 实测，`--engine static` 只做静态估算。自动模式下 Excel 不可用或命中高风险保护时说明未实测。缺失或过期的公式缓存不能证明重算后的显示结果。`style_audit.py --strict-delivery` 中的列宽检查只覆盖静态规则。
+
+- 检查报告中的 `summary.engine`、`excel_verified`、`status` 和每轮各表的 `changes`、`overflow`、`errors`。静态宽度不足与 Excel 实际显示井号分开记录。未缓存公式无法重算、实测中断或高风险文件需要改宽时返回 `REVIEW`，先核对原因。高风险文件按流式结果在生成阶段应用建议宽度并重验，避免自动整表解包重写。`FAIL` 时按工作表与单元格定位问题，修正后重验。
 
 Use `ooxml_check.py --strict-fonts` for a new file enforcing the default font.
 `ooxml_check.py` also enforces the gridline rule (every worksheet sets
@@ -398,6 +434,7 @@ Pre-delivery checks:
   reports no `gridlines_visible` errors.
 - [ ] 复核可见业务表数、目录五项、命名编号、页签色、默认打开页和单选。逐个核对链接目标和返回路径。横向、纵向滚动后导航、标识列和字段仍匹配。
 - [ ] 检查实际内容的字号及 `shrinkToFit`，包括合计、长文本和隐藏列。
+- [ ] 复核各页长金额、负数、合计、筛选按钮、同组列宽及最终标题对齐。确认可见数值无列宽导致的 `####`。记录实测范围，未实测时说明原因。
 - [ ] 复核 D5、A 和 B 两列灰底、左 1 列和上 1 行白边、右 2 列和下 10 行白边及其四角。检查白边外恢复灰底，打印范围只含主体。独立表之间留白，右侧说明与行对应。核对每区块四边框、末列、空值、隐藏块及筛选范围。
 - [ ] 核对普通数据行继承默认高度，无连续过矮数据行。实际打开检查字号、按钮、长字段和数字显示。静态审计仅覆盖声明区域，不能代替这些检查。
 
