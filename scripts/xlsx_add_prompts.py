@@ -3,8 +3,8 @@
 """Attach short field definitions as Excel input messages in a temporary OOXML directory.
 
 Usage: xlsx_add_prompts.py UNPACKED --spec spec.json
-Only selected headers are touched. Existing validation constraints, user messages,
-notes and drop-downs survive. Preflight every target before writing any worksheet.
+Write only the body. Remove a legacy title only when it repeats the field label
+and the enabled message exactly matches the plan. Preflight all selected headers.
 """
 import argparse
 import json
@@ -64,20 +64,27 @@ def _prepare(root, sheet, shared):
     original = [(rule, _protected(rule)) for rule in group.findall(Q + "dataValidation")]
     changes = 0
     for ref, body in prompts.items():
+        label = audit.prompt_header(sheet, ref, cells, shared)
+        problem = audit.prompt_body_error(label, body)
+        if problem:
+            raise ValueError(f"{sheet['name']}!{ref}: {problem}")
         if audit.long_prompt(body):
             raise ValueError(f"{sheet['name']}!{ref}: move the complete definition to side_definitions. "
                              "Do not truncate it or create a second copy.")
-        title = audit.prompt_title(sheet, ref, cells, shared)
         rule = rules[ref]
         if rule is None:
             rule = ET.SubElement(group, Q + "dataValidation", type="none", sqref=ref,
                                  showErrorMessage="0", allowBlank="1")
         elif rule.get("promptTitle") or rule.get("prompt"):
-            if (rule.get("promptTitle") == title and rule.get("prompt") == body
-                    and audit._truth(rule.get("showInputMessage"))):
-                continue
-            raise ValueError(f"{sheet['name']}!{ref}: existing input message retained. Review before changing it.")
-        rule.attrib.update({"showInputMessage": "1", "promptTitle": title, "prompt": body})
+            if (rule.get("promptTitle", "") not in ("", label) or rule.get("prompt") != body
+                    or not audit._truth(rule.get("showInputMessage"))):
+                raise ValueError(f"{sheet['name']}!{ref}: existing input message retained. Review before changing it.")
+            if "promptTitle" in rule.attrib:
+                del rule.attrib["promptTitle"]
+                changes += 1
+            continue
+        rule.attrib.pop("promptTitle", None)
+        rule.attrib.update({"showInputMessage": "1", "prompt": body})
         changes += 1
     if changes:
         group.set("count", str(len(group.findall(Q + "dataValidation"))))

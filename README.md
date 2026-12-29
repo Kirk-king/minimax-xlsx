@@ -1,8 +1,8 @@
 # minimax-xlsx
 
-用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.8**。
+用于 Codex 的 Excel 技能，提供表格读取、财务测算、局部编辑与交付检查。基于 [MiniMax-AI/skills](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) 定制，当前发布为 **v1.9**。
 
-[下载 v1.8 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.8/minimax-xlsx-v1.8.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
+[下载 v1.9 安装包](https://github.com/Kirk-king/minimax-xlsx/releases/download/v1.9/minimax-xlsx-v1.9.zip) · [查看排版规则](references/format.md) · [查看技能入口](SKILL.md)
 
 ## 安装到 Codex
 
@@ -31,14 +31,16 @@ git clone https://github.com/Kirk-king/minimax-xlsx.git "$HOME/.agents/skills/mi
 | 场景 | 订单毛利表中的例子 | 查看和编辑 |
 | --- | --- | --- |
 | 含义明确 | 订单号 | 只显示字段名称 |
-| 简短定义 | 毛利 | 选中表头，原地显示“收入减去成本。” |
+| 简短定义 | 毛利 | 选中表头，弹窗只显示“收入减去成本。” |
 | 复杂口径 | 毛利率 | 在同一表格右侧灰底区直接阅读和编辑计算口径 |
 | 数据、公式、合计、参数输入 | 订单金额、合计金额、费率输入格 | 选中时不弹备注，保留筛选、下拉选项、取值限制和无效输入报错 |
 | 逐笔业务备注 | 退款原因 | 保留为可编辑、可筛选的普通字段 |
 
 例如，右侧以“毛利率”为标题，下方每句占一格，分别写“单笔毛利除以该笔收入。”“合计按毛利总额除以收入总额。”“收入为零时留空。”核实说明与实际公式一致。侧栏使用楷体 11 磅，紧邻对应区块。“毛利率”表头不再弹窗，也不跳转。
 
-表头统一无批注角标，保持原配色。短定义控制在 30 个汉字以内，单击表头或用方向键选中即可查看。编辑时选中表头，打开 Excel“数据 → 数据验证 → 输入信息”。原生浮窗由 Excel 控制字体和尺寸。若无法保证完整显示，将整条定义移到右侧，保留所有必要条件。详见[字段说明与生成规格](references/format.md)。
+表头保持原配色，无批注角标。单击表头或用方向键选中即可查看短定义。弹窗直接从正文开始，不重复字段名，不留空行。要编辑短定义，选中表头，打开 Excel“数据 → 数据验证 → 输入信息”，将“标题”留空，只填写正文。
+
+短定义尽量用一句话，最多 60 个半角显示单位（约 30 个汉字），不超过两行。Excel 控制浮窗字体和尺寸。若无法保证完整显示，将整条定义移到右侧，保留所有必要条件。详见[字段说明与生成规格](references/format.md)。
 
 生成时，把需要解释的表头地址列入 `required_definitions`。每个地址只选一种展示方式。短定义写入 `header_prompts`，完整说明在 `side_definitions` 声明，由生成脚本逐格写入右侧灰区。完成单元格和录入规则后，在打包前对临时工作目录执行以下命令，写入短提示。
 

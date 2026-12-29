@@ -627,19 +627,30 @@ def long_prompt(text):
     return column_widths.display_units(text.replace("\n", "")) > 60 or text.count("\n") > 1
 
 
-def prompt_title(sheet, ref, cells, shared):
+def prompt_header(sheet, ref, cells, shared):
+    """Read the label for validation only. The input message has no title."""
     name = sheet["name"]
     cell = cells.get(ref)
     if cell is None or cell.find(NSP + "f") is not None or cell.get("t") not in ("s", "inlineStr", "str"):
         raise ValueError(f"{name}!{ref}: expected a literal header, not an empty or calculated cell")
-    title = _prompt_text(_cell_text(cell, shared), 32, f"{name}!{ref} title")
+    label = _prompt_text(_cell_text(cell, shared), 32767, f"{name}!{ref} header")
     if "bounds" in sheet and _within(ref, sheet["bounds"]):
         field = sheet["columns"][_col_name(_cell_position(ref)[0])]
-        if title != field["header"]:
+        if label != field["header"]:
             raise ValueError(f"{name}!{ref}: prompt header differs from the declared field name")
-    if title == sheet["header_prompts"][ref]:
-        raise ValueError(f"{name}!{ref}: a definition must add information beyond its title")
-    return title
+    return label
+
+
+def prompt_body_error(label, text):
+    """Reject blank lines and labels pasted into the body, without rewriting the definition."""
+    if not text or any(not line.strip() for line in text.split("\n")) or text != text.strip():
+        return "Remove leading or trailing whitespace and blank lines from the input message"
+    # Allow a field name within a calculation. Reject it as a standalone prefix.
+    bare = re.sub(r"\s*[（(][^()（）]+[）)]$", "", label)
+    for name in {label, bare}:
+        if name and re.match(re.escape(name) + r"\s*(?:$|\n|[:：|｜·—]|-\s)", text, re.IGNORECASE):
+            return "Start with the definition itself. Do not repeat the field name as a heading"
+    return None
 
 
 X14 = "{http://schemas.microsoft.com/office/spreadsheetml/2009/9/main}"
@@ -725,7 +736,7 @@ def _audit_prompts(root, sheet, cells, shared, issue, summary, strict):
         return
     for ref, body in prompts.items():
         try:
-            title = prompt_title(sheet, ref, cells, shared)
+            label = prompt_header(sheet, ref, cells, shared)
         except ValueError as exc:
             issue("prompt_header", str(exc), name, ref)
             continue
@@ -734,13 +745,22 @@ def _audit_prompts(root, sheet, cells, shared, issue, summary, strict):
             issue("prompt_missing", "Missing input message on declared header", name, ref)
         elif not _truth(rule.get("showInputMessage")):
             issue("prompt_hidden", "Enable the input message when selecting this header", name, ref)
-        elif rule.get("promptTitle") != title or rule.get("prompt") != body:
-            issue("prompt_mismatch", "Input title or definition differs from the header or spec", name, ref)
-        elif long_prompt(body):
-            issue("prompt_length", "Move the full definition to editable side cells without truncation",
-                  name, ref, warning=not strict)
         else:
-            summary["prompts_verified"] += 1
+            title = rule.get("promptTitle", "")
+            actual = rule.get("prompt", "")
+            problem = prompt_body_error(label, actual)
+            if title:
+                issue("prompt_title", "Omit promptTitle. Show only the definition on selection",
+                      name, ref, warning=not strict and title == label)
+            if problem:
+                issue("prompt_body", problem, name, ref)
+            if actual != body:
+                issue("prompt_mismatch", "Definition differs from the spec", name, ref)
+            elif long_prompt(actual):
+                issue("prompt_length", "Move the full definition to editable side cells without truncation",
+                      name, ref, warning=not strict)
+            elif not problem and not title:
+                summary["prompts_verified"] += 1
 
 
 def _audit_side_definitions(root, sheet, cells, effective, shared, issue, summary):

@@ -485,7 +485,9 @@ The `$` character needs no XML escaping — write it literally.
 
 **Short header messages**
 
-Write the side title and every body line from `side_definitions` into separate editable text cells. After writing the headers and input restrictions, run the helper on the unpacked draft. It writes short messages only. Use a single address for each field within `header_ranges` or the first row of `table_range`. Preserve existing messages, filters and validation rules. Inspect conflicts before changing a shared validation range.
+Write the side title and every body line from `side_definitions` into separate editable text cells. For short prompts, put only the definition in `header_prompts`. Start with the explanation itself. Omit `promptTitle`, repeated field labels, leading or trailing whitespace and blank lines. Use one short sentence where possible.
+
+After writing the headers and input restrictions, run the helper on the unpacked draft. It writes short messages only. Use a single address for each field within `header_ranges` or the first row of `table_range`. Preserve unrelated messages, filters and validation rules. Inspect conflicts before changing a shared validation range.
 
 ```bash
 python3 SKILL_DIR/scripts/xlsx_add_prompts.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json

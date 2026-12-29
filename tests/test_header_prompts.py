@@ -48,9 +48,85 @@ class PromptTests(unittest.TestCase):
         self.assertFalse(list(self.pkg.rglob("*.vml")))
         rule = self.root.find(".//" + Q + "dataValidation")
         self.assertEqual(rule.get("type"), "none")
+        self.assertNotIn("promptTitle", rule.attrib)
+        self.assertEqual(rule.get("prompt"), self.page["header_prompts"]["F5"])
         rule.set("showInputMessage", "0")
         self.write()
         self.assertIn("prompt_hidden", [v["type"] for v in self.report()["violations"]])
+
+    def test_matching_legacy_title_is_removed_without_touching_the_rule(self):
+        body = self.page["header_prompts"]["F5"]
+        group = _group(self.root)
+        dv = ET.SubElement(group, Q+"dataValidation", type="list", sqref="F5", showInputMessage="true",
+                           promptTitle="金额（元）", prompt=body, showErrorMessage="1",
+                           errorTitle="取值范围", error="请选择列表中的值", showDropDown="0")
+        ET.SubElement(dv, Q+"formula1").text = '"A,B"'
+        attrs = dict(dv.attrib)
+        del attrs["promptTitle"]
+        self.write()
+        before = self.report()
+        self.assertIn("prompt_title", [v["type"] for v in before["violations"]])
+        self.assertEqual(before["summary"]["prompts_verified"], 0)
+        self.assertEqual(self.add()["written"], 1)
+        actual = self.root.find(".//"+Q+"dataValidation")
+        self.assertEqual(dict(actual.attrib), attrs)
+        self.assertEqual(actual.findtext(Q+"formula1"), '"A,B"')
+        self.assertEqual(self.add()["written"], 0)
+        self.assertEqual(self.report()["summary"]["status"], "PASS")
+
+    def test_preserve_different_or_disabled_messages(self):
+        body = self.page["header_prompts"]["F5"]
+        rule = ET.SubElement(_group(self.root), Q+"dataValidation", sqref="F5")
+        for title, text, enabled in [("人工提示", body, "1"), ("金额（元）", "原有说明", "1"),
+                                     ("金额（元）", body, "0"), ("", body, "0")]:
+            with self.subTest(title=title, text=text, enabled=enabled):
+                rule.attrib.update(dict(promptTitle=title, prompt=text, showInputMessage=enabled))
+                self.write()
+                before = self.path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "retained"):
+                    self.add()
+                self.assertEqual(self.path.read_bytes(), before)
+
+    def test_no_blank_lines_or_repeated_label_in_message(self):
+        before = self.path.read_bytes()
+        for body in ["\n已扣退款。", "已扣退款。\n", "已扣退款。\n　\n不含税。", "金额（元）\n已扣退款。",
+                     "金额（元）：已扣退款。", "金额: 已扣退款。", "金额（元）  - 已扣退款。"]:
+            with self.subTest(body=body):
+                self.page["header_prompts"]["F5"] = body
+                with self.assertRaises(ValueError):
+                    self.add()
+                self.assertEqual(self.path.read_bytes(), before)
+
+    def test_audit_detects_repeated_label_or_blank_line_in_actual_body(self):
+        self.add()
+        dv = self.root.find(".//"+Q+"dataValidation")
+        for body in ["金额（元）\n已扣退款。", "已扣退款。\n\n不含税。", " \n已扣退款。"]:
+            with self.subTest(body=body):
+                dv.set("prompt", body)
+                self.write()
+                result = self.report()
+                self.assertIn("prompt_body", [v["type"] for v in result["violations"]])
+                self.assertEqual(result["summary"]["prompts_verified"], 0)
+
+    def test_header_is_not_limited_by_unused_input_title(self):
+        label = "Long field label exceeding thirty-two characters"
+        self.page["columns"]["F"]["header"] = label
+        cell = self.root.find(".//"+Q+"c[@r='F5']")
+        cell.clear()
+        cell.attrib.update(dict(r="F5", s="47", t="inlineStr"))
+        ET.SubElement(ET.SubElement(cell, Q+"is"), Q+"t").text = label
+        self.write()
+        self.add()
+        self.assertNotIn("promptTitle", self.root.find(".//"+Q+"dataValidation").attrib)
+        self.assertEqual(self.report()["summary"]["prompts_verified"], 1)
+
+    def test_empty_title_attribute_is_normalized_once(self):
+        ET.SubElement(_group(self.root), Q+"dataValidation", sqref="F5", showInputMessage="1",
+                      promptTitle="", prompt=self.page["header_prompts"]["F5"])
+        self.write()
+        self.assertEqual(self.add()["written"], 1)
+        self.assertNotIn("promptTitle", self.root.find(".//"+Q+"dataValidation").attrib)
+        self.assertEqual(self.add()["written"], 0)
 
     def test_target_and_limits(self):
         for ref, text in [("F7", "数据行"), ("F5", " "), ("F5", "甲"*256), ("F5", "金额（元）"),

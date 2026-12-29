@@ -6,7 +6,7 @@ Ensure every formula in an xlsx file is provably correct before delivery. A file
 
 ## Foundational Rules
 
-Short header prompts must stay in place. Reject a link on a target header. Compare the complete message, including the final phrase, and confirm that selection stays on that cell. Check the rendered last line when available. Reading back the Excel validation object alone does not confirm visual fit. Excel controls its input-message font and size. If fit is doubtful, move the full explanation to editable gray cells beside the table. Preserve conditions, exceptions and totals. Do not leave a second copy on the header.
+Short header prompts must stay in place. Reject a link on a target header. Check that the input title is empty and the message begins immediately with the definition. Reject a repeated field label, leading or trailing whitespace and blank lines. Compare the complete message, including the final phrase, and confirm that selection stays on that cell. Check the rendered first and last lines when available. Reading back the Excel validation object alone does not confirm visual fit. Excel controls its input-message font and size. If fit is doubtful, move the full explanation to editable gray cells beside the table. Preserve conditions, exceptions and totals. Do not leave a second copy on the header.
 
 For new and restyled workbooks, read each in-sheet title and confirm it names one subject. Check that annotations appear separately, even if no visible separator was used. Apply the separate tab naming rules in `format.md` section 1.1.
 
