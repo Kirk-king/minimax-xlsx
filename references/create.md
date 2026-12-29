@@ -36,7 +36,7 @@ Before touching any file, internalize these rules:
    Every effective cell is vertically centered. Detail
    body cells have four pale borders, white or no fill and no stripes. Use field-specific numeric formats and
    default to zero legacy notes. Put units in headers and business remarks in a normal
-   field. Give ambiguous headers an Excel data validation input message per `format.md` section 4.1. Keep cells unmerged.
+   field. Choose a short header message or editable side text for each ambiguous field per `format.md` section 4.1. Keep cells unmerged.
    Blue marks adjustable model assumptions, dark gray identifies raw source values, black marks calculations, and green marks direct references.
 
 4. **Validate before delivery**: Run `xlsx_fit_widths.py` on the packed draft. Check its output with `ooxml_check.py`,
@@ -72,7 +72,7 @@ Define the full structure on paper before touching any XML:
 - **Style choices**: each field's business type and format (number, percent,
   explicit integer, year/index, date/datetime, text/identifier)
 - **Cross-sheet links**: which sheets pull data from other sheets
-- **Field definitions**. Review the actual headers in each block. Declare `header_prompts` for ambiguous fields, special metrics and adjustable parameters. List required addresses in `required_prompts`. Check denominators, exceptions, units and affected outputs against the business rules and formulas. Keep legacy notes separate. Bind the input message to the individual field header only. Keep data, formulas, totals and editable inputs free of selection messages. Retain validation criteria, drop-downs and invalid-entry alerts.
+- **Field definitions**. Review each block independently. Omit messages for clear labels. List the header addresses that need definitions in `required_definitions`. Assign each to exactly one of `header_prompts` or `side_definitions`. Reserve `required_prompts` for mandatory short messages. Write complex definitions or any text at risk of clipping in editable gray cells beside the block. Declare `side_ranges` and side titles as in `format.md` section 4.1. Preserve denominators, exceptions, units and parameter effects. Avoid duplicate pop-ups, corner markers and links. Keep data, formulas, totals and inputs free of messages. Preserve validation criteria, drop-downs and error alerts.
 
 Write the temporary UTF-8 generation spec described in `format.md`, covering every
 sheet and every detail column. This spec drives output checks; omit `notes` or
@@ -223,7 +223,7 @@ Copy the bundled `sheet1.xml` for each new sheet. Replace its example headers, r
 
 Prefer `xl/sharedStrings.xml` for repeated text values such as headers and labels;
 cells reference them by 0-based index. Valid `inlineStr` cells are also supported,
-including identifier fields. Keep business remarks in filterable fields. Write field definitions as header input messages and omit extra explanatory rows.
+including identifier fields. Keep business remarks in filterable fields. Use a short header message or editable cells in the gray area beside the block. Keep explanatory rows outside the data.
 
 **Recommended workflow**: collect ALL text you need first, write the complete table once,
 then fill in indices while writing worksheet XML. This avoids re-counting indices mid-way.
@@ -483,9 +483,9 @@ The `$` character needs no XML escaping — write it literally.
 
 ### Step 8 — Pack and Validate
 
-**Header input messages**
+**Short header messages**
 
-After writing the headers and input restrictions, run the helper on the unpacked draft. Use a single address for each field within `header_ranges` or the first row of `table_range`. Preserve existing messages, filters and validation rules. Inspect conflicts before changing a shared validation range.
+Write the side title and every body line from `side_definitions` into separate editable text cells. After writing the headers and input restrictions, run the helper on the unpacked draft. It writes short messages only. Use a single address for each field within `header_ranges` or the first row of `table_range`. Preserve existing messages, filters and validation rules. Inspect conflicts before changing a shared validation range.
 
 ```bash
 python3 SKILL_DIR/scripts/xlsx_add_prompts.py /tmp/xlsx_work/ --spec /tmp/work/output-spec.json
@@ -565,7 +565,7 @@ Run through this list before handing the file to the user:
 - [ ] Detail headers start at D5 and records at D6. Verify all layout checks in `format.md` section 5, including every data block, its spacing, navigation and right-side explanations
 - [ ] Verify `titles_inspected` against the actual headings, check title placement per `format.md` section 1.5 and center ordinary field headers. All effective cells
   are vertically centered; units are in headers and source remarks remain fields
-- [ ] Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` to the sheet and field inventory. Test header selection in Excel, including repeated blocks. Move to records, formula results, totals and editable inputs. Confirm the definition closes without another message. Verify filters, drop-down lists, input limits and invalid-entry alerts. If Excel is unavailable, describe which checks were static.
+- [ ] Compare `prompt_sheets`, `prompts_expected` and `prompts_verified` to the sheet and short definition inventory. Compare `side_definitions_expected` and `side_definitions_verified` to the number of fields with side definitions. Check completeness and line fit. Test header selection in Excel, including repeated blocks. Move to records, formula results, totals and editable inputs. Confirm the definition closes without another message. Verify filters, drop-down lists, input limits and invalid-entry alerts. If Excel is unavailable, describe which checks were static.
 - [ ] Default output has no legacy notes. Any requested notes match the
   spec. Review duplicate explanations or data-column-wide notes without automatic
   deletion. Empty note specs create no comments/VML parts

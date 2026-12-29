@@ -26,11 +26,11 @@ and unmerged title ranges. For explicit redesigns, plan old and new coordinates 
 Do not automatically clean up existing notes. Inspect nonempty existing merge
 ranges before converting; never discard contents to remove a merge.
 
-**Header input messages**
+**Field explanations**
 
-Inventory existing input messages and validations before moving fields. Preserve the original message text, error alerts, validation criteria, formulas and drop-down behavior. Map moved field definitions to the new header cells and update the spec addresses. A local edit leaves unrelated prompts and validation ranges in place. If a target conflicts with an existing message or shared rule, inspect that rule and preserve its scope. Do not delete it or copy a header definition across data rows. See `format.md` section 4.1.
+Inventory existing input messages and validations before moving fields. Preserve the original message text, error alerts, validation criteria, formulas and drop-down behavior. When moving fields, update the relevant header addresses, side ranges and the matching entries in `header_prompts`, `side_definitions`, `required_definitions` and `required_prompts`. Keep editable definitions beside their own block. A local edit leaves unrelated prompts and validation ranges in place. If a target conflicts with an existing message or shared rule, inspect that rule and preserve its scope. Do not delete it or copy a header definition across data rows. See `format.md` section 4.1.
 
-When redesigning titles, keep one subject per cell and preserve accompanying information in separate fields or in the right margin. Keep sheet names intact unless renaming is in scope. When removing repeated selection messages within the requested area, retain the definition on its field header. Disable only the input message on content cells, including totals and parameter inputs. Preserve validation formulas, bounds, drop-downs and error alerts. Check for shared ranges before making changes.
+When redesigning titles, keep one subject per cell and preserve accompanying information in separate fields or in the right margin. Keep sheet names intact unless renaming is in scope. When removing repeated selection messages within the requested area, keep a short definition on the header or place a complex definition in editable cells on the right. Check every line before removing a redundant message. Preserve existing notes and messages outside the requested scope. Disable only the input message on content cells, including totals and parameter inputs. Preserve validation formulas, bounds, drop-downs and error alerts. Check for shared ranges before making changes.
 
 For a local edit, check the affected values and dependent formula displays after recalculation. Widen only authorized columns that need space. Preserve unrelated column widths, titles, number formats and units. Skip whole-workbook fitting for local edits. Report any unresolved `####` by sheet and cell.
 
@@ -51,7 +51,7 @@ python3 SKILL_DIR/scripts/formula_check.py /tmp/work/fitted.xlsx
 
 Use fresh temporary paths for both outputs. Verify widths and page title alignment against the fitted spec per `format.md` sections 1.6 and 5. Preserve the original workbook.
 
-Compare each affected validation rule with the original, allowing for intentional address changes. Verify the header input messages against the field inventory. Test filter arrows, drop-down choices and invalid-entry handling in an unsaved Excel session when available.
+Compare each affected validation rule with the original, allowing for intentional address changes. Verify the short header messages and editable side text against the field inventory. Confirm that a side definition does not also trigger a pop-up. Test filter arrows, drop-down choices and invalid-entry handling in an unsaved Excel session when available.
 
 The first command is optional: skip it when `notes` is absent or empty. Do not
 create empty comments/VML parts. For standard layouts, place necessary source/period context in the gray area beyond both right margin columns; do not add notes for routine formats, simple formulas, or operation/

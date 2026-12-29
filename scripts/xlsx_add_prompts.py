@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Attach field definitions as Excel input messages in a temporary OOXML directory.
+"""Attach short field definitions as Excel input messages in a temporary OOXML directory.
 
 Usage: xlsx_add_prompts.py UNPACKED --spec spec.json
 Only selected headers are touched. Existing validation constraints, user messages,
@@ -48,7 +48,7 @@ def _protected(rule):
 
 def _prepare(root, sheet, shared):
     prompts = sheet["header_prompts"]
-    for ref, raw in audit.misplaced_prompts(root, sheet):
+    for _, ref, raw in audit.misplaced_prompts(root, sheet):
         raise ValueError(f"{sheet['name']}!{ref}: existing non-header input message ({raw}) retained. "
                          "Review before adding header definitions.")
     rules = audit.prompt_rules(root, sheet)
@@ -64,6 +64,9 @@ def _prepare(root, sheet, shared):
     original = [(rule, _protected(rule)) for rule in group.findall(Q + "dataValidation")]
     changes = 0
     for ref, body in prompts.items():
+        if audit.long_prompt(body):
+            raise ValueError(f"{sheet['name']}!{ref}: move the complete definition to side_definitions. "
+                             "Do not truncate it or create a second copy.")
         title = audit.prompt_title(sheet, ref, cells, shared)
         rule = rules[ref]
         if rule is None:

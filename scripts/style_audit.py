@@ -235,6 +235,10 @@ class Styles:
         if xf.find(NSP + "alignment") is not None and xf.get("applyAlignment") not in ("0", "false"):
             alignment = xf.find(NSP + "alignment")
         result["alignment"] = dict(alignment.attrib) if alignment is not None else {}
+        protection = base.find(NSP + "protection")
+        if xf.find(NSP + "protection") is not None and xf.get("applyProtection") not in ("0", "false"):
+            protection = xf.find(NSP + "protection")
+        result["locked"] = protection is None or _truth(protection.get("locked", "1"))
         if not 0 <= result["fontId"] < len(self.fonts) or not 0 <= result["fillId"] < len(self.fills):
             raise ValueError(f"Style {index} references an invalid font or fill")
         font = self.fonts[result["fontId"]]
@@ -455,7 +459,8 @@ def _validate_spec(spec):
     for item in spec["sheets"]:
         if not isinstance(item, dict) or set(item) - {"name", "kind", "table_range", "columns", "header_ranges", "title_ranges", "notes", "cell_types", "role", "key_total_ranges", "layer", "body_range",
                 "navigation_ranges", "side_ranges", "data_ranges", "titles", "input_ranges",
-                "width_roles", "width_groups", "width_padding", "header_prompts", "required_prompts"}:
+                "width_roles", "width_groups", "width_padding", "header_prompts", "required_prompts",
+                "side_definitions", "required_definitions"}:
             raise ValueError("Unknown or malformed sheet spec fields")
         name = item.get("name")
         if not isinstance(name, str) or not name or name in by_name:
@@ -576,20 +581,50 @@ def _field_headers(sheet):
 def _validate_prompts(sheet):
     name = sheet["name"]
     mapping = sheet.get("header_prompts", {})
-    required = sheet.get("required_prompts", [])
-    if not isinstance(mapping, dict):
-        raise ValueError(f"{name}: header_prompts must map header addresses to text")
-    if (not isinstance(required, list) or any(not isinstance(r, str) for r in required)
-            or len(set(required)) != len(required)):
-        raise ValueError(f"{name}: required_prompts must list distinct header addresses")
-    missing = set(required) - mapping.keys()
-    if missing:
-        raise ValueError(f"{name}: missing required header prompts at {sorted(missing)}")
+    sides = sheet.get("side_definitions", {})
+    if not isinstance(mapping, dict) or not isinstance(sides, dict):
+        raise ValueError(f"{name}: header_prompts and side_definitions must be objects")
+    if mapping.keys() & sides.keys():
+        raise ValueError(f"{name}: use only one explanation per header at {sorted(mapping.keys() & sides.keys())}")
+    for key, allowed in (("required_prompts", mapping.keys()),
+                         ("required_definitions", mapping.keys() | sides.keys())):
+        required = sheet.get(key, [])
+        if (not isinstance(required, list) or any(not isinstance(r, str) for r in required)
+                or len(set(required)) != len(required)):
+            raise ValueError(f"{name}: {key} must list distinct header addresses")
+        missing = set(required) - allowed
+        if missing:
+            raise ValueError(f"{name}: missing {key} at {sorted(missing)}")
     spans = _field_headers(sheet)
-    for ref, body in mapping.items():
+    for ref in mapping.keys() | sides.keys():
         if not isinstance(ref, str) or not any(_within(ref, span) for span in spans):
-            raise ValueError(f"{name}!{ref}: input messages belong on individual field headers")
+            raise ValueError(f"{name}!{ref}: definitions must identify individual field headers")
+    for ref, body in mapping.items():
         _prompt_text(body, 255, f"{name}!{ref}")
+    titles = {span[:2] for span, role, _ in sheet["titles"] if role == "side"}
+    occupied = []
+    for ref, entry in sides.items():
+        if not isinstance(entry, dict) or set(entry) != {"range", "lines"}:
+            raise ValueError(f"{name}!{ref}: side definition needs range and lines")
+        block = _range(entry["range"])
+        a, b, c, d = block
+        lines = entry["lines"]
+        if (a != c or d <= b or not isinstance(lines, list) or len(lines) != d-b+1
+                or (a, b) not in titles
+                or not any(x <= a <= z and y <= b <= d <= w for x, y, z, w in sheet["side_ranges"])
+                or any(_intersects(block, other) for other in occupied)
+                or any(x == a and b < y <= d for x, y in titles)):
+            raise ValueError(f"{name}!{ref}: reserve a distinct single-column side range with a side title "
+                             "and one cell per line including the title")
+        for line in lines:
+            _prompt_text(line, 32767, f"{name}!{ref} side text")
+            if "\n" in line:
+                raise ValueError(f"{name}!{ref}: put each complete side line in a separate cell")
+        occupied.append(block)
+
+
+def long_prompt(text):
+    return column_widths.display_units(text.replace("\n", "")) > 60 or text.count("\n") > 1
 
 
 def prompt_title(sheet, ref, cells, shared):
@@ -632,7 +667,7 @@ def _validation_rules(root, name, require_enabled):
             yield rule, raw, ranges, extension, disabled
 
 
-def misplaced_prompts(root, sheet):
+def misplaced_prompts(root, sheet, *, check_headers=False):
     """Find actual selection messages even if the spec omitted header_prompts."""
     headers = _field_headers(sheet)
     content = sheet["data_ranges"] + sheet["key_total_ranges"] + sheet["input_ranges"]
@@ -647,8 +682,11 @@ def misplaced_prompts(root, sheet):
             if overlap:
                 a, b = max(a, overlap[0]), max(b, overlap[1])
             elif any(x <= a <= c <= z and y <= b <= d <= w for x, y, z, w in headers):
+                ref = f"{_col_name(a)}{b}"
+                if check_headers and (a != c or b != d or ref not in sheet.get("header_prompts", {})):
+                    yield "unexpected_header_prompt", ref, raw
                 continue
-            yield f"{_col_name(a)}{b}", raw
+            yield "non_header_prompt", f"{_col_name(a)}{b}", raw
 
 
 def prompt_rules(root, sheet):
@@ -671,7 +709,7 @@ def prompt_rules(root, sheet):
     return {ref: matches[0] if matches else None for ref, matches in hits.items()}
 
 
-def _audit_prompts(root, sheet, cells, shared, issue, summary):
+def _audit_prompts(root, sheet, cells, shared, issue, summary, strict):
     if "header_prompts" not in sheet:
         return  # old specifications remain readable
     prompts = sheet["header_prompts"]
@@ -698,11 +736,60 @@ def _audit_prompts(root, sheet, cells, shared, issue, summary):
             issue("prompt_hidden", "Enable the input message when selecting this header", name, ref)
         elif rule.get("promptTitle") != title or rule.get("prompt") != body:
             issue("prompt_mismatch", "Input title or definition differs from the header or spec", name, ref)
+        elif long_prompt(body):
+            issue("prompt_length", "Move the full definition to editable side cells without truncation",
+                  name, ref, warning=not strict)
         else:
             summary["prompts_verified"] += 1
-            if column_widths.display_units(body) > 60 or body.count("\n") > 1:
-                issue("prompt_length", "Shorten the message without losing meaning and check the last line in Excel",
-                      name, ref, warning=True)
+
+
+def _audit_side_definitions(root, sheet, cells, effective, shared, issue, summary):
+    sides = sheet.get("side_definitions", {})
+    if not sides:
+        return
+    name = sheet["name"]
+    summary["side_definitions_expected"] += len(sides)
+    links = [_range(link.get("ref", "").replace("$", ""))
+             for link in root.findall(f"{NSP}hyperlinks/{NSP}hyperlink")]
+    hidden = {int(row.get("r")) for row in root.findall(f"{NSP}sheetData/{NSP}row")
+              if _truth(row.get("hidden"))}
+    protection = root.find(NSP + "sheetProtection")
+    protected = protection is not None and _truth(protection.get("sheet"))
+    columns = root.findall(f"{NSP}cols/{NSP}col")
+    for ref, entry in sides.items():
+        block = _range(entry["range"])
+        header = cells.get(ref)
+        if (header is None or header.find(NSP + "f") is not None or not _cell_text(header, shared).strip()
+                or header.get("t") not in ("inlineStr", "s", "str")):
+            issue("side_header", "Identify a nonempty field header for the side definition", name, ref)
+            continue
+        label = _cell_text(header, shared).strip()
+        if entry["lines"][0] not in (label, re.sub(r"\s*[（(][^()（）]+[）)]$", "", label)):
+            issue("side_header", "Use the field name, optionally omitting its unit, as the side heading", name, ref)
+            continue
+        if any(_within(ref, link) or _intersects(block, link) for link in links):
+            issue("side_link", "The header and its definition must remain in place", name, ref)
+            continue
+        col = next((el for el in columns if int(el.get("min")) <= block[0] <= int(el.get("max"))), None)
+        width = float(col.get("width", "0")) if col is not None and not _truth(col.get("hidden")) else 0
+        valid = True
+        for addr, line in zip(_refs(block), entry["lines"]):
+            cell, style = cells.get(addr), effective.get(addr, {})
+            if (cell is None or cell.get("t") not in ("s", "inlineStr", "str")
+                    or cell.find(NSP + "f") is not None or _cell_text(cell, shared) != line):
+                issue("side_text", f"Expected the complete literal definition for {ref}", name, addr)
+            elif protected and style.get("locked", True):
+                issue("side_locked", "Keep side text editable", name, addr)
+            elif style.get("font_size") != 11 or style.get("font_name") != "楷体":
+                issue("side_font", "Use 11 pt KaiTi for field explanations", name, addr)
+            elif (_cell_position(addr)[1] in hidden or not math.isfinite(width)
+                  or width < column_widths.display_units(line, 11, style.get("font_bold")) + 2):
+                issue("side_visibility", "Unhide and widen this column or split the definition across cells", name, addr)
+            else:
+                continue
+            valid = False
+        if valid:
+            summary["side_definitions_verified"] += 1
 
 
 def _has_content(cell, shared):
@@ -958,7 +1045,8 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
         results["summary"]["palette_headers"] = 0
         results["summary"]["palette_totals"] = 0
         results["summary"]["palette_inputs"] = 0
-        results["summary"].update(prompt_sheets=0, prompts_expected=0, prompts_verified=0)
+        results["summary"].update(prompt_sheets=0, prompts_expected=0, prompts_verified=0,
+                                  side_definitions_expected=0, side_definitions_verified=0)
         results["summary"].update(width_mode="static" if strict_delivery else "not_checked",
                                   width_sheets=0, width_columns=0, width_numeric_cells=0, width_uncached=0)
         results["summary"]["titles_inspected"] = 0
@@ -1034,10 +1122,11 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
             results["summary"]["sheets_inspected"] += 1
             if sheet_spec:
                 if strict_delivery:
-                    for ref, raw in misplaced_prompts(root, sheet_spec):
-                        issue("non_header_prompt", f"Selection message outside field headers ({raw}). "
+                    for code, ref, raw in misplaced_prompts(root, sheet_spec, check_headers=True):
+                        issue(code, f"Selection message outside the planned short definitions ({raw}). "
                               "Keep validation constraints, lists and error alerts.", name, ref)
-                _audit_prompts(root, sheet_spec, cells, shared, issue, results["summary"])
+                _audit_prompts(root, sheet_spec, cells, shared, issue, results["summary"], strict_delivery)
+                _audit_side_definitions(root, sheet_spec, cells, effective, shared, issue, results["summary"])
                 if layout:
                     _audit_layout(root, name, sheet_spec, cells, effective, shared, styles, issue)
                     results["summary"]["layout_sheets"] += 1
@@ -1047,7 +1136,8 @@ def audit(target, spec=None, *, allow_style_overrides=False, strict_delivery=Fal
                     if strict_delivery:
                         _audit_widths(package, part, root, sheet_spec, cells, effective, shared, book,
                                       issue, results["summary"])
-                _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue, allow_style_overrides)
+                _audit_sheet(package, part, root, name, sheet_spec, cells, effective, shared, issue,
+                             allow_style_overrides, strict_delivery)
                 results["summary"]["titles_inspected"] += len(sheet_spec["titles"])
                 results["summary"]["legacy_titles_inspected"] += len(sheet_spec["title_ranges"])
     except (OSError, KeyError, ValueError, TypeError, ET.ParseError, zipfile.BadZipFile) as exc:
@@ -1164,7 +1254,7 @@ def _audit_palette(name, spec, cells, effective, shared, defined, issue, summary
             issue("formula_font", f"Expected #{expected} for this formula", name, ref)
 
 
-def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issue, allow_style_overrides):
+def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issue, allow_style_overrides, strict):
     if root.find(f"{NSP}mergeCells/{NSP}mergeCell") is not None:
         issue("merged_cells", "Generated workbooks must use unmerged cells", name)
     if any(elem.tag.split("}")[-1] in ("conditionalFormatting", "conditionalFormattings") for elem in root.iter()):
@@ -1282,7 +1372,13 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
                 issue("undeclared_center_span", "Cross-column centering outside a declared title or field group", name, ref)
                 break
     notes = {}
+    headers = _field_headers(spec)
     for rel in relationships.values():
+        if strict and rel.get("Type", "").lower().endswith("/threadedcomment"):
+            for comment in package.xml(package.resolve(part, rel)).findall("{*}ThreadedComment"):
+                ref = comment.get("ref", "").replace("$", "")
+                if any(_within(ref, span) for span in headers):
+                    issue("header_marker", "Do not attach threaded comments to field headers", name, ref)
         if rel.get("Type", "").endswith("/comments"):
             comments = package.xml(package.resolve(part, rel))
             for comment in comments.findall(f"{NSP}commentList/{NSP}comment"):
@@ -1290,6 +1386,8 @@ def _audit_sheet(package, part, root, name, spec, cells, effective, shared, issu
                 _cell_position(ref)
                 if ref in notes:
                     raise ValueError(f"Duplicate note at {name}!{ref}")
+                if strict and any(_within(ref, span) for span in headers):
+                    issue("header_marker", "Keep field headers free of note indicators", name, ref)
                 notes[ref] = "".join(t.text or "" for t in comment.findall(f"{NSP}text//{NSP}t"))
     for ref, expected in spec["notes"].items():
         if ref not in notes:

@@ -99,7 +99,7 @@ For an inline chat explanation, the following organization may be used when usef
 ```
 
 For Excel deliverables, follow `format.md`. Use D5 headers and D6 records for the detail body, with gray exterior, white margins, top navigation and nearby right-side explanations. Default to zero legacy notes. Put units in headers and preserve business
-remarks as a normal filterable field. Use Excel input messages to define ambiguous fields, custom metrics and adjustable parameters in each table. Confirm each definition against the data and formulas. Keep source and period by the relevant block. Include layer, layout ranges, field types, `header_prompts` and `required_prompts` in the
+remarks as a normal filterable field. Use a brief input message on the relevant header only when the full definition fits. Write complex definitions or text that may be clipped in editable cells in the gray area beside their table. Leave ordinary fields and all record cells free of pop-ups. Confirm each definition against the data and formulas. Keep source and period by the relevant block. Include layer, layout ranges, field types, `header_prompts`, `side_definitions`, `required_definitions` and `required_prompts` in the
 spec before writing (omit `notes` or use `{}` by default). Run `xlsx_add_prompts.py` on the unpacked draft and use
 `style_audit.py --spec ... --strict-delivery --json` after packaging.
 
